@@ -3,11 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { ANALYTES, PANELS, REAGENTS } from "./catalogue";
 import { hashPassword } from "./password";
+import { DEMO_LAB, isDemo } from "./demo";
 
 /**
  * One SQLite file on the lab server. Safety rules live in the database itself:
  * the audit log is append-only, and a result can only be released with an
- * active chief scientist named as approver.
+ * active chief scientist or administrator named as approver.
  */
 const ROOT = process.cwd();
 // MCL_DB_PATH is for the test suite (a throwaway database per test file); the lab always uses var/mitochronai.db.
@@ -15,6 +16,14 @@ const DB_PATH = process.env.MCL_DB_PATH ?? path.join(ROOT, "var", "mitochronai.d
 const VAR_DIR = path.dirname(DB_PATH);
 const SEED_DIR = path.join(ROOT, "..", "data", "synthetic");
 const USERS_SEED = path.join(ROOT, "seed", "demo-users.json");
+
+/** Every role a staff account can have. The first three are the original ones; the database check lists them all. */
+export const STAFF_ROLES = ["scientist", "chief_scientist", "admin", "technician", "intern", "assistant", "undergraduate"] as const;
+const STAFF_ROLES_SQL = STAFF_ROLES.map((r) => `'${r}'`).join(",");
+// A result can only be released with an active chief scientist or administrator named as approver.
+const APPROVER_TRIGGER = `CREATE TRIGGER IF NOT EXISTS results_need_approver BEFORE UPDATE OF status ON results WHEN NEW.status IN ('approved','released')
+  AND NOT EXISTS (SELECT 1 FROM staff s WHERE s.id = NEW.approved_by AND s.role IN ('chief_scientist','admin') AND s.active = 1)
+  BEGIN SELECT RAISE(ABORT, 'approval needs an active chief scientist or administrator'); END;`;
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -30,7 +39,7 @@ CREATE TABLE IF NOT EXISTS labs (
 CREATE TABLE IF NOT EXISTS staff (
   id TEXT PRIMARY KEY, lab_id TEXT NOT NULL REFERENCES labs(id),
   display_name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('scientist','chief_scientist','admin')),
+  role TEXT NOT NULL CHECK (role IN (${STAFF_ROLES_SQL})),
   username TEXT UNIQUE, password_hash TEXT, active INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS duty_roster (staff_id TEXT NOT NULL REFERENCES staff(id), weekday INTEGER NOT NULL, PRIMARY KEY (staff_id, weekday));
@@ -114,9 +123,24 @@ CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SE
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS report_final_frozen BEFORE UPDATE ON reports WHEN OLD.status = 'final' AND NEW.status != 'superseded'
   BEGIN SELECT RAISE(ABORT, 'an approved report cannot be edited; issue a new version'); END;
-CREATE TRIGGER IF NOT EXISTS results_need_chief BEFORE UPDATE OF status ON results WHEN NEW.status IN ('approved','released')
-  AND NOT EXISTS (SELECT 1 FROM staff s WHERE s.id = NEW.approved_by AND s.role = 'chief_scientist' AND s.active = 1)
-  BEGIN SELECT RAISE(ABORT, 'approval needs an active chief scientist'); END;
+${APPROVER_TRIGGER}
+
+-- Pay by role, set by the chief scientist or an administrator (monthly, in naira).
+CREATE TABLE IF NOT EXISTS role_salaries (role TEXT PRIMARY KEY, monthly_ngn INTEGER NOT NULL CHECK (monthly_ngn >= 0), updated_by TEXT, updated_at TEXT);
+
+-- Deliveries the lab buys: reagents, test kits, equipment, devices and consumables. Invoice and receipt are printed from these rows.
+CREATE TABLE IF NOT EXISTS purchases (
+  id TEXT PRIMARY KEY, supplier TEXT NOT NULL, supplier_contact TEXT, supplier_ref TEXT, received_on TEXT NOT NULL,
+  payment_method TEXT NOT NULL, amount_paid_ngn INTEGER NOT NULL CHECK (amount_paid_ngn >= 0), note TEXT,
+  received_by TEXT NOT NULL REFERENCES staff(id), created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS purchase_items (
+  purchase_id TEXT NOT NULL REFERENCES purchases(id), line INTEGER NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('reagent','test_kit','equipment','device','consumable')),
+  description TEXT NOT NULL, reagent_id TEXT REFERENCES reagents(id), lot_no TEXT, expiry TEXT, serial_no TEXT,
+  qty INTEGER NOT NULL CHECK (qty > 0), unit TEXT NOT NULL, unit_cost_ngn INTEGER NOT NULL CHECK (unit_cost_ngn >= 0),
+  PRIMARY KEY (purchase_id, line)
+);
 `;
 
 function parseCsv(text: string): Record<string, string>[] {
@@ -193,6 +217,7 @@ export function db(): DatabaseSync {
   d.exec(SCHEMA);
   if (fresh) seed(d);
   migrate(d);
+  if (isDemo()) d.prepare("UPDATE labs SET name = ?, address = ?, phone = ?, comments_enabled = 0").run(DEMO_LAB.name, DEMO_LAB.address, DEMO_LAB.phone);
   globalThis.__mitochronaiDb = d;
   return d;
 }
@@ -204,6 +229,10 @@ export function db(): DatabaseSync {
 function migrate(d: DatabaseSync) {
   const staffCols = new Set((d.prepare("PRAGMA table_info(staff)").all() as { name: string }[]).map((c) => c.name));
   if (!staffCols.has("must_change_password")) d.exec("ALTER TABLE staff ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
+  widenStaffRoles(d);
+  const labCols = new Set((d.prepare("PRAGMA table_info(labs)").all() as { name: string }[]).map((c) => c.name));
+  // The language model Gaya drafts with in local mode (an Ollama tag from lib/models.ts), or none yet.
+  if (!labCols.has("local_model")) d.exec("ALTER TABLE labs ADD COLUMN local_model TEXT");
   const cols = new Set((d.prepare("PRAGMA table_info(test_catalog)").all() as { name: string }[]).map((c) => c.name));
   for (const [c, type] of [["options", "TEXT"], ["plaus_low", "REAL"], ["plaus_high", "REAL"], ["optional", "INTEGER NOT NULL DEFAULT 0"]])
     if (!cols.has(c)) d.exec(`ALTER TABLE test_catalog ADD COLUMN ${c} ${type}`);
@@ -229,6 +258,42 @@ function migrate(d: DatabaseSync) {
   } catch (e) {
     d.exec("ROLLBACK");
     throw e;
+  }
+}
+
+/**
+ * Version 0.4 added roles (technician, intern, assistant, undergraduate) and lets an administrator approve. SQLite can't
+ * change a CHECK constraint, so an older staff table is rebuilt once with the same rows; the approval trigger is replaced.
+ */
+function widenStaffRoles(d: DatabaseSync) {
+  const sql = (d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'staff'").get() as { sql: string }).sql;
+  const hasOldTrigger = !!d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'results_need_chief'").get();
+  if (sql.includes("'undergraduate'") && !hasOldTrigger) return;
+  d.exec("PRAGMA foreign_keys = OFF");
+  d.exec("BEGIN");
+  try {
+    // Triggers that name the staff table are dropped first, or renaming the rebuilt table fails.
+    d.exec("DROP TRIGGER IF EXISTS results_need_chief; DROP TRIGGER IF EXISTS results_need_approver;");
+    if (!sql.includes("'undergraduate'")) {
+      const before = (d.prepare("SELECT COUNT(*) n FROM staff").get() as { n: number }).n;
+      d.exec(`CREATE TABLE staff_v4 (
+        id TEXT PRIMARY KEY, lab_id TEXT NOT NULL REFERENCES labs(id), display_name TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN (${STAFF_ROLES_SQL})),
+        username TEXT UNIQUE, password_hash TEXT, active INTEGER NOT NULL DEFAULT 1, must_change_password INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO staff_v4 (id, lab_id, display_name, role, username, password_hash, active, must_change_password)
+          SELECT id, lab_id, display_name, role, username, password_hash, active, must_change_password FROM staff;
+        DROP TABLE staff;
+        ALTER TABLE staff_v4 RENAME TO staff;`);
+      const after = (d.prepare("SELECT COUNT(*) n FROM staff").get() as { n: number }).n;
+      if (after !== before) throw new Error(`Staff upgrade copied ${after} of ${before} accounts`);
+    }
+    d.exec(APPROVER_TRIGGER);
+    d.exec("COMMIT");
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  } finally {
+    d.exec("PRAGMA foreign_keys = ON");
   }
 }
 

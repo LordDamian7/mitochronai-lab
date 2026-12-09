@@ -1,0 +1,10 @@
+# Wipes the public demo back to its fictional starting data: stop, delete the database, start (the app re-seeds on start).
+[Unit]
+Description=Reset the MitochronAi Lab public demo
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/systemctl stop mitochronai
+ExecStart=/usr/bin/node /opt/mitochronai-lab/web/scripts/demo-reset.mjs
+ExecStartPost=/bin/systemctl start mitochronai
+EnvironmentFile=/etc/mitochronai/demo.env

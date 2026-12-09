@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import DemoBanner from "@/components/DemoBanner";
 import LiveUpdates from "@/components/LiveUpdates";
 import NavLink from "@/components/NavLink";
 import { activeUsers, requireUser, signOut } from "@/lib/auth";
+import { isDemo } from "@/lib/demo";
 import { canSeeBusiness } from "@/lib/business";
 import { db } from "@/lib/db";
 import { ensureDrafts, heldOrders, lab } from "@/lib/lab";
 import { appInfo } from "@/lib/updater";
+import { isManager, ROLE_LABEL } from "@/lib/staff";
 
 export const dynamic = "force-dynamic";
 
-const ROLE: Record<string, string> = { chief_scientist: "Chief scientist", scientist: "Medical lab scientist", admin: "Administrator" };
 const initials = (n: string) => n.replace(/^(Chief\s+)?Sct\.\s*/i, "").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-const MODEL: Record<string, string> = { local: "Local model · offline", byo: "Own API key", connect: "MitochronAi Connect" };
+const MODEL: Record<string, string> = { local: "Local model", byo: "Own API key", connect: "MitochronAi Connect" };
 
 async function logout() {
   "use server";
@@ -43,21 +45,22 @@ export default async function LabLayout({ children }: { children: React.ReactNod
           <NavLink href="/requests/new">New request</NavLink>
           <NavLink href="/gaya" badge={held} attn={held > 0}>Held by Gaya</NavLink>
           <NavLink href="/qc">Quality control</NavLink>
-          <NavLink href="/inventory">Reagents and kits</NavLink>
+          <NavLink href="/inventory">Reagents, kits and equipment</NavLink>
           <div className="rail-label">Records</div>
           {canSeeBusiness(me) && <NavLink href="/audit">Audit log</NavLink>}
           {canSeeBusiness(me) && <NavLink href="/pricing">Prices</NavLink>}
           {canSeeBusiness(me) && <NavLink href="/staff">Staff and roster</NavLink>}
-          {me.role !== "scientist" && <NavLink href="/settings">Settings</NavLink>}
-          {me.role === "admin" && <NavLink href="/update">Software update</NavLink>}
+          {isManager(me) && <NavLink href="/settings">Settings</NavLink>}
+          {me.role === "admin" && !isDemo() && <NavLink href="/update">Software update</NavLink>}
         </nav>
         <div className="rail-foot">
           <span><strong>{L.assistant_name}</strong> · {MODEL[L.model_source]}</span>
-          <span>Sandboxed to this lab&apos;s workspace</span>
+          <span>{isDemo() ? "Public demo workspace" : "This lab’s own workspace"}</span>
           <span>Version {appInfo().version}</span>
         </div>
       </aside>
       <div className="main">
+        <DemoBanner />
         <header className="topbar">
           <div className="crumbs"><b>{L.name}</b><span aria-hidden="true">/</span><span>{L.working_days}, {L.opening_time}–{L.closing_time}</span></div>
           <div className="topbar-right">
@@ -66,7 +69,7 @@ export default async function LabLayout({ children }: { children: React.ReactNod
               {online.slice(0, 5).map((u) => <span key={u.id} className={`avatar${u.role === "chief_scientist" ? " chief" : ""}`} aria-hidden="true">{initials(u.display_name)}</span>)}
             </div>
             <div className="userbox">
-              <Link href="/account" className="userlink" title="Change your password"><b>{me.display_name}</b><small>{ROLE[me.role]}</small></Link>
+              <Link href="/account" className="userlink" title="Change your password"><b>{me.display_name}</b><small>{ROLE_LABEL[me.role]}</small></Link>
               <form action={logout}><button className="btn btn-sm" type="submit">Sign out</button></form>
             </div>
           </div>

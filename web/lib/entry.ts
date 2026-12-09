@@ -1,6 +1,9 @@
 import { audit, db, nowIso } from "./db";
+import { demoContactProblem } from "./demo";
 import { catalogFor, checksFor, currentReport, lab, order, patient, resultsFor, type Patient } from "./lab";
 import { consumeFor } from "./inventory";
+import { withdrawInTx } from "./override";
+import { canEnterResults, NO_ENTRY_REASON } from "./staff";
 import { calculate, CALCULATED, mantouxFlag, numericFlag, optionsOf, PANELS, qualLabels } from "./rules";
 
 type Fail = { ok: false; reason: string };
@@ -16,6 +19,8 @@ export function registerPatient(input: { full_name: string; sex: string; date_of
   if (!["F", "M"].includes(input.sex)) return fail("Choose the patient's sex.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date_of_birth) || Date.parse(input.date_of_birth) > Date.now()) return fail("Enter a valid date of birth (it's also the PDF password).");
   if (input.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) return fail("That e-mail address doesn't look right.");
+  const demoProblem = demoContactProblem(input.email, input.phone);
+  if (demoProblem) return fail(demoProblem);
   const d = db(), L = lab(), year = new Date().getFullYear();
   const dup = d.prepare("SELECT lab_patient_id FROM patients WHERE lower(full_name) = lower(?) AND date_of_birth = ?").get(name, input.date_of_birth) as { lab_patient_id: string } | undefined;
   if (dup) return fail(`This patient is already registered as ${dup.lab_patient_id}. Choose them from the list instead.`);
@@ -23,7 +28,7 @@ export function registerPatient(input: { full_name: string; sex: string; date_of
   const labPatientId = `MCA-${year}-${String((last ? Number(last.lab_patient_id.slice(-4)) : 0) + 1).padStart(4, "0")}`;
   const id = nextId("patients", "PAT-");
   d.prepare("INSERT INTO patients VALUES (?,?,?,?,?,?,?,?,?)").run(id, L.id, labPatientId, name, input.sex, input.date_of_birth, input.email.trim(), input.phone.trim(), input.risk_factors.join(";"));
-  audit({ type: "human", id: by }, "patient.registered", `${labPatientId} ${name} registered`, "patient", id);
+  audit({ type: "human", id: by }, "patient.registered", `${labPatientId} registered`, "patient", id);
   return { ok: true as const, id };
 }
 
@@ -59,10 +64,16 @@ export function createRequest(input: { patient_id: string; panels: string[]; req
  * Save the scientist's entries. Flags and calculated values come from the server, never from the browser.
  * Then Gaya runs its checks: pass → a report is drafted for approval; fail → the request is held with reasons.
  */
-export function saveResults(orderId: string, entries: Record<string, string>, collectedAt: string | null, readAt: string | null, by: string) {
+export function saveResults(orderId: string, entries: Record<string, string>, collectedAt: string | null, readAt: string | null, by: string,
+  opts: { reopenReleased?: { id: string; role: string } } = {}) {
   const d = db(), o = order(orderId);
   if (!o) return fail("Request not found.");
-  if (o.status === "released" || o.status === "rejected") return fail("This request is closed. Released results can't be changed.");
+  const who = d.prepare("SELECT role FROM staff WHERE id = ? AND active = 1").get(by) as { role: string } | undefined;
+  if (!who || !canEnterResults(who)) return fail(NO_ENTRY_REASON);
+  if (o.status === "rejected") return fail("This request is closed: the sample was rejected.");
+  // Only the administrator's override (password already confirmed by the caller) may correct a released result.
+  const reopening = o.status === "released";
+  if (reopening && opts.reopenReleased?.role !== "admin") return fail("This request is closed. Released results can't be changed.");
   const p = patient(o.patient_id) as Patient, rs = resultsFor(orderId), now = nowIso();
   const vals: Record<string, number | string> = {};
   for (const r of rs) {
@@ -95,6 +106,7 @@ export function saveResults(orderId: string, entries: Record<string, string>, co
   const L = lab();
   d.exec("BEGIN");
   try {
+    if (reopening) withdrawInTx(orderId, opts.reopenReleased!, "result corrected after release");
     if (collectedAt) d.prepare("UPDATE results SET collected_at = ? WHERE order_id = ?").run(new Date(collectedAt).toISOString(), orderId);
     for (const r of rs) {
       const c = catalogFor(r.test_code, p.sex), v = vals[r.test_code];
@@ -113,7 +125,8 @@ export function saveResults(orderId: string, entries: Record<string, string>, co
       d.prepare("UPDATE reports SET status = 'superseded' WHERE id = ?").run(old.id);
       audit({ type: "gaya", model: L.model_source }, "report.superseded", `Draft v${old.version} withdrawn because results changed`, "order", orderId);
     }
-    audit({ type: "human", id: by }, old ? "results.corrected" : "results.entered", `${p.lab_patient_id}: ${rs.length} result(s) ${old ? "corrected" : "entered"}`, "order", orderId);
+    const corrected = !!old || reopening;
+    audit({ type: "human", id: by }, corrected ? "results.corrected" : "results.entered", `${p.lab_patient_id}: ${rs.length} result(s) ${corrected ? "corrected" : "entered"}`, "order", orderId);
     // Reagents are taken once per request, from the lot in use; Gaya checks that lot below.
     const panelCodes = (d.prepare("SELECT panel_code FROM order_panels WHERE order_id = ?").all(orderId) as { panel_code: string }[]).map((x) => x.panel_code);
     consumeFor(orderId, panelCodes, now);

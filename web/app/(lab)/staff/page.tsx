@@ -1,10 +1,13 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { naira } from "@/lib/business";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { publish } from "@/lib/events";
+import { DEMO_DISABLED, isDemo } from "@/lib/demo";
 import { lab } from "@/lib/lab";
 import { lockedUntil } from "@/lib/security";
-import { addStaff, isManager, resetPassword, ROLE_LABEL, ROLES, setActive, setRole, setRoster, stashOnce, takeOnce, unlock, type Role } from "@/lib/staff";
+import { addStaff, isManager, payWord, resetPassword, ROLE_LABEL, ROLES, salaries, setActive, setRole, setRoster, setSalaries, stashOnce, takeOnce, unlock, type Role } from "@/lib/staff";
 
 export const metadata = { title: "Staff and roster" };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -15,6 +18,7 @@ async function act(formData: FormData) {
   const me = await requireUser();
   if (!isManager(me)) redirect("/dashboard?denied=staff");
   const what = String(formData.get("act")), id = String(formData.get("id") ?? "");
+  if (isDemo() && ["add", "role", "deactivate", "activate", "reset"].includes(what)) redirect(`/staff?error=${encodeURIComponent(DEMO_DISABLED)}`);
   let r: { ok: true; tempPassword?: string } | { ok: false; reason: string };
   if (what === "add") r = addStaff({ display_name: String(formData.get("display_name") ?? ""), username: String(formData.get("username") ?? ""), role: String(formData.get("role")) as Role }, me);
   else if (what === "role") r = setRole(id, String(formData.get("role")) as Role, me);
@@ -22,6 +26,7 @@ async function act(formData: FormData) {
   else if (what === "deactivate" || what === "activate") r = setActive(id, what === "activate", me);
   else if (what === "reset") r = resetPassword(id, me);
   else if (what === "unlock") r = unlock(id, me);
+  else if (what === "salaries") r = setSalaries(Object.fromEntries(ROLES.map((x) => [x, String(formData.get(`pay_${x}`) ?? "")])), me);
   else r = { ok: false, reason: "Unknown action." };
   if (!r.ok) redirect(`/staff?error=${encodeURIComponent(r.reason)}`);
   publish("staff.changed", undefined, me.display_name);
@@ -36,6 +41,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const secret = takeOnce(note, me.id), L = lab();
   const staff = db().prepare("SELECT id, display_name, role, username, active, must_change_password FROM staff ORDER BY active DESC, role DESC, display_name").all() as { id: string; display_name: string; role: Role; username: string | null; active: number; must_change_password: number }[];
   const roster = db().prepare("SELECT staff_id, weekday FROM duty_roster").all() as { staff_id: string; weekday: number }[];
+  const pay = salaries();
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">{L.name}</div><h1>Staff and duty roster</h1>
@@ -62,7 +68,8 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <label className="sr-only" htmlFor={`role-${s.id}`}>Role for {s.display_name}</label>
                     <select id={`role-${s.id}`} name="role" defaultValue={s.role} disabled={mine}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>
                     {!mine && <button className="btn btn-sm" type="submit">Save</button>}
-                  </form></td>
+                  </form>
+                  <span className="sub">{pay[s.role] !== undefined ? `${naira(pay[s.role]!)} a month` : `No ${payWord(s.role)} set`}</span></td>
                 <td data-label="On duty">
                   <form action={act} className="inline-form">
                     <input type="hidden" name="act" value="roster" /><input type="hidden" name="id" value={s.id} />
@@ -72,6 +79,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                     <button className="btn btn-sm" type="submit">Save</button>
                   </form></td>
                 <td data-label="Account"><div className="acct-actions">
+                  <Link className="btn btn-sm" href={`/staff/${s.id}/letter`}>Employment letter</Link>
                   {s.username && !mine && <form action={act}><input type="hidden" name="act" value="reset" /><input type="hidden" name="id" value={s.id} /><button className="btn btn-sm" type="submit">Reset password</button></form>}
                   {locked && <form action={act}><input type="hidden" name="act" value="unlock" /><input type="hidden" name="id" value={s.id} /><button className="btn btn-sm" type="submit">Unlock</button></form>}
                   {!mine && <form action={act}><input type="hidden" name="act" value={s.active ? "deactivate" : "activate"} /><input type="hidden" name="id" value={s.id} /><button className="btn btn-sm" type="submit" style={s.active ? { color: "var(--crit)" } : undefined}>{s.active ? "Deactivate" : "Reactivate"}</button></form>}
@@ -79,6 +87,15 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               </tr>);
           })}</tbody>
         </table></div>
+      </section>
+
+      <section className="panel" aria-labelledby="h-pay">
+        <div className="panel-head"><div><h2 id="h-pay">Monthly pay by role</h2><p>Used in employment letters. Interns and undergraduates are paid an allowance. Leave a box empty if the role has no set amount.</p></div></div>
+        <form action={act} className="panel-body formgrid">
+          <input type="hidden" name="act" value="salaries" />
+          {ROLES.map((r) => <label key={r} className="field" htmlFor={`pay_${r}`}>{ROLE_LABEL[r]} (₦ per month)<input id={`pay_${r}`} name={`pay_${r}`} inputMode="numeric" defaultValue={pay[r] !== undefined ? String(pay[r]) : ""} autoComplete="off" /></label>)}
+          <div className="span2"><button className="btn" type="submit">Save pay</button></div>
+        </form>
       </section>
 
       <section className="panel" aria-labelledby="h-add">

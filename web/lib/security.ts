@@ -20,6 +20,8 @@ const COMMON = new Set(("password passw passwd pass qwerty qwertyuiop asdfgh asd
   "chelsea arsenal manutd barcelona madrid liverpool hello hellohello lab laboratory doctor nurse hospital").split(" "));
 
 export const normaliseUsername = (u: string) => u.trim().toLowerCase();
+// Lock-out rows are keyed by username (or, on the public demo, username@visitor address); one length cap everywhere.
+const lockKey = (k: string) => normaliseUsername(k).slice(0, 140);
 
 /** Why a new password is refused, or null if it's acceptable. */
 export function checkPassword(pw: string, username: string): string | null {
@@ -44,13 +46,13 @@ export function tempPassword(): string {
 export function recordFailure(username: string, now = Date.now()) {
   // Rows older than anything a lock can depend on are removed, so typing random usernames can't fill the disk.
   db().prepare("DELETE FROM login_failures WHERE at < ?").run(new Date(now - (LOCK_WINDOW_MIN + LOCK_MINUTES) * 60_000).toISOString());
-  db().prepare("INSERT INTO login_failures (username, at) VALUES (?, ?)").run(normaliseUsername(username).slice(0, 64), new Date(now).toISOString());
+  db().prepare("INSERT INTO login_failures (username, at) VALUES (?, ?)").run(lockKey(username), new Date(now).toISOString());
 }
 
 /** When the lock on this username ends, or null if it isn't locked. */
 export function lockedUntil(username: string, now = Date.now()): Date | null {
   const rows = db().prepare("SELECT at FROM login_failures WHERE username = ? AND at > ? ORDER BY at DESC")
-    .all(normaliseUsername(username), new Date(now - (LOCK_WINDOW_MIN + LOCK_MINUTES) * 60_000).toISOString()) as { at: string }[];
+    .all(lockKey(username), new Date(now - (LOCK_WINDOW_MIN + LOCK_MINUTES) * 60_000).toISOString()) as { at: string }[];
   // Look for LOCK_AFTER failures inside any LOCK_WINDOW_MIN window ending at the most recent failure.
   const times = rows.map((r) => Date.parse(r.at)).filter((t) => t <= now);
   if (times.length < LOCK_AFTER) return null;
@@ -61,7 +63,7 @@ export function lockedUntil(username: string, now = Date.now()): Date | null {
 }
 
 export function clearFailures(username: string) {
-  db().prepare("DELETE FROM login_failures WHERE username = ?").run(normaliseUsername(username));
+  db().prepare("DELETE FROM login_failures WHERE username = ?").run(lockKey(username));
 }
 
 export const isSessionIdle = (lastSeenIso: string, now = Date.now()) => now - Date.parse(lastSeenIso) > IDLE_MINUTES * 60_000;

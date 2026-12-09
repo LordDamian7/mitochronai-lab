@@ -6,6 +6,8 @@ import { saveResults } from "@/lib/entry";
 import { publish } from "@/lib/events";
 import { refText, unit } from "@/lib/format";
 import { catalogFor, order, patient, resultsFor } from "@/lib/lab";
+import { canOverride, confirmAdmin } from "@/lib/override";
+import { canEnterResults, NO_ENTRY_REASON } from "@/lib/staff";
 import { CALCULATED, optionsOf, qualLabels } from "@/lib/rules";
 
 export const metadata = { title: "Enter results" };
@@ -19,19 +21,27 @@ async function save(formData: FormData) {
   const entries: Record<string, string> = {};
   for (const [k, v] of formData.entries()) if (k.startsWith("r_")) entries[k.slice(2)] = String(v);
   const collected = String(formData.get("collected_at") ?? ""), read = String(formData.get("read_at") ?? "");
-  const r = saveResults(id, entries, collected ? toIso(collected) : null, read ? toIso(read) : null, me.id);
+  // Correcting a released result is the administrator's override: their password is checked again here.
+  const released = order(id)?.status === "released";
+  if (released) {
+    const denied = confirmAdmin(me, String(formData.get("password") ?? ""));
+    if (denied) redirect(`/orders/${id}/enter?error=${encodeURIComponent(denied.reason)}`);
+  }
+  const r = saveResults(id, entries, collected ? toIso(collected) : null, read ? toIso(read) : null, me.id, released ? { reopenReleased: me } : {});
   if (!r.ok) redirect(`/orders/${id}/enter?error=${encodeURIComponent(r.reason)}`);
   publish(r.held ? "discrepancy.raised" : "results.entered", id, me.display_name);
   redirect(`/orders/${id}?${r.held ? "held" : "saved"}=1`);
 }
 
 export default async function EnterResults({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
-  await requireUser();
+  const me = await requireUser();
   const { id } = await params;
   const { error } = await searchParams;
   const o = order(id);
   if (!o) notFound();
-  if (o.status === "released" || o.status === "rejected") redirect(`/orders/${id}`);
+  const released = o.status === "released";
+  if (!canEnterResults(me)) redirect(`/orders/${id}?error=${encodeURIComponent(NO_ENTRY_REASON)}`);
+  if (o.status === "rejected" || (released && !canOverride(me))) redirect(`/orders/${id}`);
   const p = patient(o.patient_id), rs = resultsFor(id);
   const entered = rs.some((r) => r.status !== "pending");
   const mantoux = rs.find((r) => r.test_code === "MANTOUX");
@@ -45,7 +55,8 @@ export default async function EnterResults({ params, searchParams }: { params: P
         </div>
       </div>
       {error && <div className="notice err" role="alert">{error}</div>}
-      {entered && <div className="notice" style={{ background: "var(--warn-bg)", color: "var(--warn)" }}>Correcting results withdraws any draft report. Gaya re-checks and drafts a new version.</div>}
+      {released ? <div className="notice" style={{ background: "var(--warn-bg)", color: "var(--warn)" }}>This report is released. Saving a correction withdraws it (it&apos;s kept as superseded), and Gaya checks the corrected results again. Then approve the new version.</div>
+        : entered && <div className="notice" style={{ background: "var(--warn-bg)", color: "var(--warn)" }}>Correcting results withdraws any draft report. Gaya re-checks and drafts a new version.</div>}
       <UnsavedGuard formId="entry-form" message="Your results aren't saved yet. Leave this page and lose them?" />
       <form action={save} className="panel" id="entry-form">
         <input type="hidden" name="orderId" value={id} />
@@ -81,8 +92,9 @@ export default async function EnterResults({ params, searchParams }: { params: P
               })}</tbody>
             </table>
           </div>
+          {released && <div className="formgrid"><label className="field" htmlFor="password">Your password (administrator override)<input id="password" name="password" type="password" required autoComplete="current-password" /></label></div>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="btn btn-primary" type="submit">Save and send to Gaya</button>
+            <button className="btn btn-primary" type="submit">{released ? "Save correction and send to Gaya" : "Save and send to Gaya"}</button>
             <Link className="btn" href={`/orders/${id}`}>Cancel</Link>
           </div>
         </div>

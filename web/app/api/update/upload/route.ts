@@ -1,4 +1,5 @@
 import { currentUser } from "@/lib/auth";
+import { DEMO_DISABLED, isDemo } from "@/lib/demo";
 import { LIMITS } from "@/lib/update";
 import { stageUpdate } from "@/lib/updater";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
  * who is calling is checked BEFORE a byte is read, the request must come from this site (CSRF), and reading stops at 25 MB.
  */
 export async function POST(req: Request) {
+  if (isDemo()) return Response.json({ ok: false, reason: DEMO_DISABLED }, { status: 403 });
   const me = await currentUser();
   if (!me || me.must_change_password) return Response.json({ ok: false, reason: "Sign in first." }, { status: 401 });
   if (me.role !== "admin") return Response.json({ ok: false, reason: "Only the lab's administrator account can install updates." }, { status: 403 });

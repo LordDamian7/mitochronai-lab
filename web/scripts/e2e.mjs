@@ -188,7 +188,7 @@ await onDuty.goto(`${BASE}/pricing`);
 check("scientist typing /pricing is sent back to the dashboard", onDuty.url().includes("/dashboard?denied=prices") && (await text(onDuty)).includes("chief scientist and administrators only"));
 await onDuty.goto(`${BASE}/inventory`);
 t = await text(onDuty);
-check("scientist sees lots, expiry and QA status but no quantities or costs", t.includes("Reagents and kits") && t.includes("Accepted") && !t.includes("Usable tests") && !t.includes("Cost / test") && !t.includes("₦") && (await onDuty.locator("#lot_no").count()) === 0);
+check("scientist sees lots, expiry and QA status but no quantities or costs", t.includes("Reagents, kits and equipment") && t.includes("Accepted") && !t.includes("Usable tests") && !t.includes("Cost / test") && !t.includes("₦") && (await onDuty.locator("#lot_0").count()) === 0);
 await onDuty.goto(`${BASE}/requests/new?mode=existing`);
 check("scientist's test picker shows no prices", !(await text(onDuty)).includes("₦"));
 
@@ -267,11 +267,20 @@ try {
 // 17. A delivery goes into quarantine; the chief accepts it after verification.
 const lotNo = `HC${stamp}`;
 await chief.goto(`${BASE}/inventory`);
-await chief.selectOption("#reagent_id", "RG-HCV");
-await chief.fill("#lot_no", lotNo); await chief.fill("#expiry", "2028-06-30"); await chief.fill("#kits", "3"); await chief.fill("#cost", "18,000");
-await Promise.all([chief.waitForURL(/received=1/, { waitUntil: "commit", timeout: 180000 }), chief.click("button:has-text('Record delivery')")]);
+await chief.fill("#supplier", "Awka Lab Supplies"); await chief.selectOption("#payment_method", "Bank transfer");
+await chief.selectOption("#cat_0", "test_kit"); await chief.selectOption("#reagent_0", "RG-HCV");
+await chief.fill("#lot_0", lotNo); await chief.fill("#expiry_0", "2028-06-30"); await chief.fill("#qty_0", "3"); await chief.fill("#cost_0", "18,000");
+await chief.selectOption("#cat_1", "equipment"); await chief.fill("#desc_1", `Binocular microscope ${stamp}`); await chief.fill("#serial_1", `SN${stamp}`); await chief.fill("#qty_1", "1"); await chief.fill("#cost_1", "450000");
+await Promise.all([chief.waitForURL(/received=PUR-/, { waitUntil: "commit", timeout: 180000 }), chief.click("button:has-text('Record delivery')")]);
 t = await text(chief);
-check("delivery recorded and the new lot is in quarantine", t.includes("Delivery recorded") && sql("SELECT qa_status FROM reagent_lots WHERE lot_no = ?", lotNo)[0]?.qa_status === "quarantine");
+check("delivery recorded and the new lot is in quarantine", /Delivery PUR-\d+ recorded/.test(t) && sql("SELECT qa_status FROM reagent_lots WHERE lot_no = ?", lotNo)[0]?.qa_status === "quarantine");
+check("the microscope is on the equipment list", t.includes(`Binocular microscope ${stamp}`));
+const purId = sql("SELECT purchase_id FROM purchase_items WHERE serial_no = ?", `SN${stamp}`)[0]?.purchase_id;
+await chief.goto(`${BASE}/purchases/${purId}/invoice`); t = await text(chief);
+check("the delivery has a purchase invoice with its total", t.includes("PURCHASE INVOICE") && t.includes("₦504,000"));
+await chief.goto(`${BASE}/purchases/${purId}/receipt`); t = await text(chief);
+check("and a goods-received receipt", t.includes("GOODS RECEIVED RECEIPT") && t.includes("Awka Lab Supplies"));
+await chief.goto(`${BASE}/inventory`);
 const qaForm = chief.locator("form.qa-form", { hasText: lotNo });
 await qaForm.locator("input[name=note]").fill("QC L1 and L2 within limits; 5 patient samples agree with the previous lot");
 await Promise.all([chief.waitForURL(/qa=accepted/, { waitUntil: "commit", timeout: 180000 }), qaForm.locator("button:has-text('Accept lot')").click()]);

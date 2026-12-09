@@ -3,12 +3,13 @@ import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import { audit, db, nowIso } from "./db";
 import { hashPassword, verifyPassword } from "./password";
+import { isDemo } from "./demo";
 import { clearFailures, isSessionIdle, lockedUntil, normaliseUsername, recordFailure } from "./security";
 
 export const SESSION_COOKIE = "mcl_session";
 const SESSION_HOURS = 12; // one shift
 
-export type Role = "scientist" | "chief_scientist" | "admin";
+export type Role = "scientist" | "chief_scientist" | "admin" | "technician" | "intern" | "assistant" | "undergraduate";
 export type User = { id: string; display_name: string; role: Role; username: string; must_change_password: number };
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -17,6 +18,16 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 async function overHttps() {
   const h = await headers();
   return h.get("x-forwarded-proto") === "https" || (h.get("origin") ?? "").startsWith("https://");
+}
+
+/**
+ * The visitor's address, for keying sign-in lock-outs in the public demo. Only read behind our own reverse proxy
+ * (MCL_TRUST_PROXY=1), which sets X-Forwarded-For itself; the last entry is the one the proxy saw.
+ */
+async function clientIp(): Promise<string> {
+  if (process.env.MCL_TRUST_PROXY !== "1") return "local";
+  const xff = (await headers()).get("x-forwarded-for") ?? "";
+  return xff.split(",").map((s) => s.trim()).filter(Boolean).pop()?.slice(0, 64) ?? "unknown";
 }
 
 // Compared against when the username doesn't exist, so a wrong username takes as long as a wrong password.
@@ -30,7 +41,9 @@ export type SignIn = { ok: true; user: User } | { ok: false; reason: "invalid" |
  */
 export async function signIn(username: string, password: string): Promise<SignIn> {
   const name = normaliseUsername(username).slice(0, 64);
-  if (lockedUntil(name)) {
+  // On the public demo everyone shares the same logins, so a lock is per visitor: one person can't lock the chief out for all.
+  const lockKey = isDemo() ? `${name}@${await clientIp()}` : name;
+  if (lockedUntil(lockKey)) {
     audit({ type: "system" }, "auth.locked", `Sign-in refused for "${name}": too many failed attempts`);
     return { ok: false, reason: "locked" };
   }
@@ -38,11 +51,11 @@ export async function signIn(username: string, password: string): Promise<SignIn
     .get(name) as (User & { password_hash: string }) | undefined;
   const good = verifyPassword(password, row?.password_hash ?? DUMMY_HASH) && !!row;
   if (!good || !row) {
-    recordFailure(name);
-    audit({ type: "system" }, "auth.failed", `Failed sign-in for "${name}"${lockedUntil(name) ? "; account locked for 15 minutes" : ""}`);
-    return { ok: false, reason: lockedUntil(name) ? "locked" : "invalid" };
+    recordFailure(lockKey);
+    audit({ type: "system" }, "auth.failed", `Failed sign-in for "${name}"${lockedUntil(lockKey) ? "; account locked for 15 minutes" : ""}`);
+    return { ok: false, reason: lockedUntil(lockKey) ? "locked" : "invalid" };
   }
-  clearFailures(name);
+  clearFailures(lockKey);
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   db().prepare("INSERT INTO sessions VALUES (?,?,?,?,?)")

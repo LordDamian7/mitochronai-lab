@@ -1,0 +1,26 @@
+# Caddy in front of the MitochronAi Lab public demo. Caddy gets and renews the HTTPS certificate by itself.
+# Replace demo.mitochronai.tech with the address chosen for the demo.
+demo.mitochronai.tech {
+	encode gzip
+
+	# Search engines: keep the demo out of results.
+	header X-Robots-Tag "noindex, nofollow"
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+
+	# Access logs for abuse handling, kept 7 days (the privacy notice says so).
+	log {
+		output file /var/log/caddy/mitochronai-access.log {
+			roll_keep_for 168h
+		}
+	}
+
+	# Large uploads are never needed in the demo (software updates are off).
+	request_body {
+		max_size 2MB
+	}
+
+	# The app listens only on this server (127.0.0.1). Caddy sets X-Forwarded-For itself, and the app
+	# reads the last entry only (MCL_TRUST_PROXY=1), so a visitor can't fake their address.
+	reverse_proxy 127.0.0.1:3000
+}

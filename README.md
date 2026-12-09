@@ -4,9 +4,9 @@
 
 **An offline-first laboratory system for diagnostic labs, with an AI assistant, Gaya, built by a medical laboratory scientist.**
 
-Gaya takes the administrative load off scientists: it checks every result against the lab's rules, drafts reports on the lab's letterhead and holds anything doubtful for a person. Gaya does not interpret results. A named chief scientist approves everything before release, and every action is logged.
+Gaya takes the administrative load off scientists: it checks every result against the lab's rules, drafts reports on the lab's letterhead and holds anything doubtful for a person. Gaya adds no clinical interpretation of its own: it applies the cut-offs and formulas the lab has approved, and a named chief scientist approves every report before release. Every action is logged.
 
-> **Status: v0.5.1, working prototype.** Runs on a Windows lab PC and serves the lab's network. All data in this repository is synthetic. Not yet used in a live laboratory.
+> **Status: v0.7.0, working prototype.** Runs on a Windows lab PC and serves the lab's network. All data in this repository is synthetic. Not yet used in a live laboratory.
 
 ![Chief scientist's dashboard](docs/screenshots/dashboard.png)
 
@@ -26,6 +26,12 @@ Gaya was first piloted as a Claude Project running a simulated laboratory with t
 | Offline updates | Ed25519-signed update packages installed from a USB stick; database backup, rebuild, self-test and **automatic rollback**; refuses to start on a nearly full disk |
 
 ![Requests held by Gaya](docs/screenshots/held-by-gaya.png)
+
+## Public demo mode
+Set `MCL_DEMO=1` to run the app as a public demo with fictional data: a fictional lab name, a "DEMO · FICTIONAL · NOT A MEDICAL REPORT" mark across every report and letter, no signature images, made-up contact details only, a daily wipe, and no password, staff or software changes a visitor could use to lock others out. A real lab install never sets it. Server setup: [`deploy/README.md`](deploy/README.md).
+
+## Local language model (for drafting)
+In local mode the chief scientist or administrator can choose a model in **Settings**, see its size, memory need and licence, download it through [Ollama](https://ollama.com) with a progress bar, and test it. Gaya uses the model only to draft administrative text: it never sends results, flags or diagnoses to the model, and every draft needs a person's approval.
 
 ## Security
 - Passwords follow NIST SP 800-63B (15–128 characters, common passwords refused); lock-out after 5 failures; 30-minute idle sessions; session tokens stored only as hashes.

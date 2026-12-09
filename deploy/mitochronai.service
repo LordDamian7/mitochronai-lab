@@ -1,0 +1,22 @@
+# systemd unit for the MitochronAi Lab public demo. Copy to /etc/systemd/system/, then:
+#   systemctl daemon-reload && systemctl enable --now mitochronai
+[Unit]
+Description=MitochronAi Lab (public demo)
+After=network.target
+
+[Service]
+User=mitochronai
+WorkingDirectory=/opt/mitochronai-lab/web
+EnvironmentFile=/etc/mitochronai/demo.env
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=on-failure
+RestartSec=3
+# Hardening: the app may write only to its own var/ folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/mitochronai-lab/web/var -/opt/mitochronai-lab/web/.next/cache
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

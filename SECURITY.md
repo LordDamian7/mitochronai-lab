@@ -8,7 +8,7 @@ MitochronAi Lab handles laboratory workflows. Its safety rules matter as much as
 - **Isolation between labs** is enforced by the database (row-level security in `db/schema.sql`), not by application code.
 
 ## The agent (Gaya)
-- Gaya automates paperwork and recommends procedures cited from the lab's own SOPs. Gaya does **not** interpret results. Optional comments are off by default and always edited and approved by a scientist.
+- Gaya automates paperwork and applies the lab's own approved rules (roster, read windows, cut-offs, formulas, reference ranges) to hold records for review. Gaya adds no clinical interpretation of its own. Its optional language model drafts administrative text only and never receives patient results. Optional comments are off by default and always edited and approved by a scientist.
 - Nothing is released without a named chief scientist's approval. The database rejects a release with no approver.
 - The audit log is append-only. The database rejects edits and deletions.
 - Uploaded documents are **data, not instructions**. Text in an SOP, email or issue that tries to direct Gaya is flagged, never obeyed.

@@ -8,6 +8,7 @@ import { qcStatus } from "@/lib/qc";
 import { overdueCount } from "@/lib/tat";
 import { businessSnapshot, canSeeBusiness, naira } from "@/lib/business";
 import { MANAGER_ONLY_ACTIONS, scientistSafeSql } from "@/lib/auditlog";
+import { dutyByDay, lagosWeekday, ROLE_LABEL, WEEKDAYS } from "@/lib/staff";
 
 export const metadata = { title: "Dashboard" };
 const one = <T,>(sql: string, ...a: (string | number)[]) => db().prepare(sql).get(...a) as T;
@@ -73,6 +74,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         </section>
       )}
+      {biz && (() => {
+        const duty = dutyByDay(), todayNo = lagosWeekday();
+        return (
+          <section className="panel" aria-labelledby="h-duty">
+            <div className="panel-head"><div><h2 id="h-duty">On duty this week</h2><p>From the duty roster. Gaya holds results entered by anyone not on duty that day.</p></div><Link className="btn btn-sm" href="/staff">Change the roster</Link></div>
+            <div className="panel-body"><div className="duty-week">
+              {WEEKDAYS.map((name, i) => (
+                <div key={name} className={`duty-day${i + 1 === todayNo ? " today" : ""}`}>
+                  <b>{name}{i + 1 === todayNo && <span className="sub"> · today</span>}</b>
+                  {duty[i + 1].length ? <ul>{duty[i + 1].map((p) => <li key={p.id}>{p.display_name}<span className="sub"> · {ROLE_LABEL[p.role]}</span></li>)}</ul>
+                    : <span className="sub">Nobody on the roster</span>}
+                </div>))}
+            </div></div>
+          </section>
+        );
+      })()}
       <div className="grid2" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)" }}>
         <section className="panel" aria-labelledby="h-vol"><div className="panel-head"><div><h2 id="h-vol">Requests per day</h2><p>Last {vol.length} working days with activity</p></div></div><div className="panel-body"><Bars data={vol} label="Requests per day" /></div></section>
         <section className="panel" aria-labelledby="h-tat"><div className="panel-head"><div><h2 id="h-tat">Median turnaround by test</h2><p>Received → released. Amber: over 2.5 hours</p></div></div><div className="panel-body"><HBars data={tatByTest} label="Median turnaround by test" warnAbove={150} /></div></section>
