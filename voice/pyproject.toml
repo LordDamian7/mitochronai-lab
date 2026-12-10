@@ -1,0 +1,32 @@
+[project]
+name = "gaya-voice"
+version = "0.1.0"
+description = "Gaya Voice: a phone front desk for the lab, plus VoiceQA, a patient simulator that tests it. Synthetic data only."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "pydantic>=2.7",
+  "python-dotenv>=1.0",
+  "tzdata>=2024.1",  # Windows has no time-zone database; needed for Africa/Lagos
+]
+
+[project.optional-dependencies]
+# Checked on PyPI 2026-12-03: all 1.9.1; silero and turn-detector need Python <3.15.
+voice = [
+  "livekit-agents[cartesia,deepgram,openai,silero,turn-detector]==1.9.1",
+  "livekit-api==2.0.1",
+]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["gaya_voice*"]
+
+[tool.setuptools.package-data]
+"gaya_voice.scenarios" = ["*.json"]
+"gaya_voice.voiceqa.caller" = ["*.json"]
