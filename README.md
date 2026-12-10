@@ -28,7 +28,7 @@ Gaya was first piloted as a Claude Project running a simulated laboratory with t
 ![Requests held by Gaya](docs/screenshots/held-by-gaya.png)
 
 ## Public demo mode
-Set `MCL_DEMO=1` to run the app as a public demo with fictional data: a fictional lab name, a "DEMO · FICTIONAL · NOT A MEDICAL REPORT" mark across every report and letter, no signature images, made-up contact details only, a daily wipe, and no password, staff or software changes a visitor could use to lock others out. A real lab install never sets it. Server setup: [`deploy/README.md`](deploy/README.md).
+Set `MCL_DEMO=1` to run the app as a public demo with fictional data: a fictional lab name, a "DEMO · FICTIONAL · NOT A MEDICAL REPORT" mark across every report and letter, no signature images, made-up contact details only, a wipe every 6 hours (`MCL_DEMO_RESET_HOURS`), per-visitor request limits, and no password, staff or software changes a visitor could use to lock others out. A real lab install never sets it. Hosting: [`render.yaml`](render.yaml) (Render, free plan) or a small server with [`deploy/README.md`](deploy/README.md).
 
 ## Local language model (for drafting)
 In local mode the chief scientist or administrator can choose a model in **Settings**, see its size, memory need and licence, download it through [Ollama](https://ollama.com) with a progress bar, and test it. Gaya uses the model only to draft administrative text: it never sends results, flags or diagnoses to the model, and every draft needs a person's approval.

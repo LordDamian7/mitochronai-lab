@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { clientIp, requireUser } from "@/lib/auth";
+import { isDemo } from "@/lib/demo";
 import { publish } from "@/lib/events";
 import { approveAndSend } from "@/lib/lab";
 import { overrideApprove, overrideWithdraw } from "@/lib/override";
@@ -9,7 +10,8 @@ import { overrideApprove, overrideWithdraw } from "@/lib/override";
 export async function approveAction(formData: FormData) {
   const me = await requireUser();
   const id = String(formData.get("orderId"));
-  const back = String(formData.get("back") ?? `/orders/${id}`);
+  const asked = String(formData.get("back") ?? ""); // this site only: a path, not another address
+  const back = asked.startsWith("/") && !asked.startsWith("//") && !asked.includes("\\") ? asked : `/orders/${id}`;
   const res = approveAndSend(id, me.id);
   if (!res.ok) redirect(`${back}?error=${encodeURIComponent(res.reason)}`);
   publish("report.approved", id, me.display_name);
@@ -22,7 +24,8 @@ export async function overrideAction(formData: FormData) {
   const id = String(formData.get("orderId"));
   const what = String(formData.get("what"));
   const password = String(formData.get("password") ?? ""), note = String(formData.get("note") ?? "");
-  const res = what === "withdraw" ? overrideWithdraw(id, me, password, note) : overrideApprove(id, me, password, note);
+  const visitor = isDemo() ? await clientIp() : "";
+  const res = what === "withdraw" ? overrideWithdraw(id, me, password, note, visitor) : overrideApprove(id, me, password, note, visitor);
   if (!res.ok) redirect(`/orders/${id}?error=${encodeURIComponent(res.reason)}`);
   publish(what === "withdraw" ? "override.withdrawn" : "override.approved", id, me.display_name);
   redirect(`/orders/${id}?${what === "withdraw" ? "withdrawn" : "approved"}=1`);

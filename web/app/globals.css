@@ -206,7 +206,8 @@ table.grid a.rowlink:hover { color: var(--brand-strong); text-decoration: underl
 .lh-foot div { position: absolute; inset: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 0 24px; font-size: 10.5px; letter-spacing: .1em; }
 .watermark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 120px; letter-spacing: .2em; color: rgba(154, 43, 18, .09); transform: rotate(-28deg); font-weight: 700; }
 /* Public demo: a specimen mark across the whole page that also prints. */
-.watermark.demo { z-index: 2; font-size: 46px; letter-spacing: .06em; line-height: 1.15; text-align: center; padding: 0 8%; color: rgba(154, 43, 18, .16); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.watermark.demo { z-index: 2; display: block; overflow: hidden; transform: none; color: rgba(154, 43, 18, .15); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.watermark.demo .wm-tiles { position: absolute; inset: -40%; display: flex; flex-direction: column; justify-content: space-around; align-items: center; transform: rotate(-28deg); font-size: 22px; letter-spacing: .06em; white-space: nowrap; }
 .demo-banner { background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line); padding: 8px 16px; font-size: 13.5px; line-height: 1.45; }
 .demo-banner a { color: inherit; text-decoration: underline; }
 

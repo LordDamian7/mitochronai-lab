@@ -3,7 +3,8 @@ import { refText, unit } from "@/lib/format";
 import { catalogFor, lab, patient, resultsFor, staffMap, type Order, type Report } from "@/lib/lab";
 import { ageAt, resultText } from "@/lib/rules";
 import { ROLE_LABEL, type Role } from "@/lib/staff";
-import { DEMO_FOOTER, DEMO_WATERMARK, isDemo, LAB_WEBSITE } from "@/lib/demo";
+import DemoWatermark from "./DemoWatermark";
+import { DEMO_FOOTER, isDemo, LAB_WEBSITE } from "@/lib/demo";
 
 // Signature images on file. A scientist without one gets "[signature on file]".
 const SIG_ON_FILE: Record<string, string> = { "STF-001": "/brand/sig-chief-gram-stain.png", "STF-002": "/brand/sig-taenia-solium.png" };
@@ -24,16 +25,16 @@ export default function ResultReport({ order: o, report }: { order: Order; repor
   const performers = [...new Set(rs.map((r) => r.performed_by).filter(Boolean))] as string[];
   return (
     <article className="paper" aria-label={`Result report for ${p.full_name}`}>
-      {demo ? <div className="watermark demo" aria-hidden="true">{DEMO_WATERMARK}</div> : !final && <div className="watermark" aria-hidden="true">DRAFT</div>}
+      {demo ? <DemoWatermark /> : !final && <div className="watermark" aria-hidden="true">DRAFT</div>}
       <img className="band" src="/brand/band-top.png" alt="" />
       <div className="lh-top">
         <img src="/brand/logo.png" alt="MitoChron AI: Intelligence. Health. Impact." />
         <div className="lh-contact"><b>{L.name}</b><span>{L.address}</span><span>Tel {L.phone}{demo ? "" : ` · ${LAB_WEBSITE}`}</span></div>
       </div>
       <div className="doc">
-        <h2>LABORATORY RESULT REPORT</h2>
+        <h2>{demo ? "SPECIMEN · DEMO RESULT REPORT" : "LABORATORY RESULT REPORT"}</h2>
         <div className="pblock">
-          <div><span>PATIENT NAME</span><b>{p.full_name}</b></div>
+          <div><span>PATIENT NAME</span><b>{demo ? "DEMO · " : ""}{p.full_name}</b></div>
           <div><span>AGE / SEX</span><b>{ageAt(p.date_of_birth, rs[0].collected_at)} years / {p.sex === "F" ? "Female" : "Male"}</b></div>
           <div><span>LAB ID</span><b>{p.lab_patient_id}</b></div>
           <div><span>PHONE</span><b>{p.phone}</b></div>

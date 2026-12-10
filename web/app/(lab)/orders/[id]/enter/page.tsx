@@ -1,7 +1,8 @@
 import Link from "next/link";
 import UnsavedGuard from "@/components/UnsavedGuard";
 import { notFound, redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { clientIp, requireUser } from "@/lib/auth";
+import { isDemo } from "@/lib/demo";
 import { saveResults } from "@/lib/entry";
 import { publish } from "@/lib/events";
 import { refText, unit } from "@/lib/format";
@@ -24,7 +25,7 @@ async function save(formData: FormData) {
   // Correcting a released result is the administrator's override: their password is checked again here.
   const released = order(id)?.status === "released";
   if (released) {
-    const denied = confirmAdmin(me, String(formData.get("password") ?? ""));
+    const denied = confirmAdmin(me, String(formData.get("password") ?? ""), isDemo() ? await clientIp() : "");
     if (denied) redirect(`/orders/${id}/enter?error=${encodeURIComponent(denied.reason)}`);
   }
   const r = saveResults(id, entries, collected ? toIso(collected) : null, read ? toIso(read) : null, me.id, released ? { reopenReleased: me } : {});

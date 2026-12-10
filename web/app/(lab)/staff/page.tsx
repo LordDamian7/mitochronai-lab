@@ -18,7 +18,7 @@ async function act(formData: FormData) {
   const me = await requireUser();
   if (!isManager(me)) redirect("/dashboard?denied=staff");
   const what = String(formData.get("act")), id = String(formData.get("id") ?? "");
-  if (isDemo() && ["add", "role", "deactivate", "activate", "reset"].includes(what)) redirect(`/staff?error=${encodeURIComponent(DEMO_DISABLED)}`);
+  if (isDemo() && ["add", "role", "deactivate", "activate", "reset", "roster"].includes(what)) redirect(`/staff?error=${encodeURIComponent(DEMO_DISABLED)}`);
   let r: { ok: true; tempPassword?: string } | { ok: false; reason: string };
   if (what === "add") r = addStaff({ display_name: String(formData.get("display_name") ?? ""), username: String(formData.get("username") ?? ""), role: String(formData.get("role")) as Role }, me);
   else if (what === "role") r = setRole(id, String(formData.get("role")) as Role, me);

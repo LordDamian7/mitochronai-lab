@@ -10,7 +10,9 @@ process.env.MCL_DEMO = "1";
 const { db } = await import("@/lib/db");
 const { lab } = await import("@/lib/lab");
 const { registerPatient } = await import("@/lib/entry");
-const { DEMO_LAB, demoContactProblem } = await import("@/lib/demo");
+const { DEMO_LAB, demoContactProblem, ipFrom } = await import("@/lib/demo");
+const { allow, recent } = await import("@/lib/ratelimit");
+const { confirmAdmin } = await import("@/lib/override");
 const { requestDownload, chooseModel, testDraft } = await import("@/lib/localmodel");
 const { lockedUntil, recordFailure, LOCK_AFTER } = await import("@/lib/security");
 
@@ -48,6 +50,45 @@ test("in the demo a lock-out belongs to one visitor, not to the account", () => 
   assert.ok(lockedUntil("chief.gram@203.0.113.9"));
   assert.equal(lockedUntil("chief.gram@198.51.100.7"), null);
   assert.equal(lockedUntil("chief.gram"), null);
+});
+
+test("demo text fields have length limits and the database has a size cap", () => {
+  const base = { sex: "F", date_of_birth: "1990-01-01", email: "", phone: "", risk_factors: [] as string[] };
+  assert.match((registerPatient({ ...base, full_name: "A".repeat(81) }, ADMIN.id) as { reason: string }).reason, /80 characters/);
+  assert.equal((db().prepare("PRAGMA max_page_count").get() as { max_page_count: number }).max_page_count, 131072);
+});
+
+test("the override password lock belongs to one visitor in the demo", () => {
+  for (let i = 0; i < LOCK_AFTER; i++) confirmAdmin(ADMIN, "not the password", "203.0.113.50");
+  assert.match((confirmAdmin(ADMIN, "not the password", "203.0.113.50") as { reason: string }).reason, /Too many wrong passwords/);
+  assert.match((confirmAdmin(ADMIN, "not the password", "198.51.100.50") as { reason: string }).reason, /isn't right/);
+});
+
+test("request limits count per visitor and window", () => {
+  const t0 = 1_000_000;
+  for (let i = 0; i < 3; i++) assert.ok(allow("t", "203.0.113.1", 3, 60_000, t0 + i));
+  assert.equal(allow("t", "203.0.113.1", 3, 60_000, t0 + 10), false);
+  assert.ok(allow("t", "198.51.100.1", 3, 60_000, t0 + 10));
+  assert.equal(recent("t", "203.0.113.1", 60_000, t0 + 61_000), 0);
+});
+
+test("the visitor's address comes only from a header the host controls", () => {
+  const h = (o: Record<string, string>) => ({ get: (k: string) => o[k] ?? null });
+  delete process.env.MCL_IP_HEADER; delete process.env.MCL_TRUST_PROXY;
+  assert.equal(ipFrom(h({ "x-forwarded-for": "1.2.3.4" })), "local");
+  process.env.MCL_TRUST_PROXY = "1";
+  assert.equal(ipFrom(h({ "x-forwarded-for": "6.6.6.6, 203.0.113.7" })), "203.0.113.7");
+  process.env.MCL_IP_HEADER = "true-client-ip";
+  assert.equal(ipFrom(h({ "true-client-ip": "198.51.100.9", "x-forwarded-for": "6.6.6.6" })), "198.51.100.9");
+  delete process.env.MCL_IP_HEADER; delete process.env.MCL_TRUST_PROXY;
+});
+
+test("the demo wipes itself after its reset interval", () => {
+  const patients = () => (db().prepare("SELECT COUNT(*) n FROM patients").get() as { n: number }).n;
+  const before = patients();
+  globalThis.__mclDemoBorn = Date.now() - 25 * 3.6e6;
+  assert.ok(patients() < before, "the patient added earlier is gone");
+  assert.ok(Date.now() - (globalThis.__mclDemoBorn ?? 0) < 60_000);
 });
 
 test("the reset script refuses to run outside the demo", () => {

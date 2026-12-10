@@ -15,13 +15,15 @@ const fail = (reason: string): Fail => ({ ok: false, reason });
 export const canOverride = (a: Pick<Actor, "role">) => a.role === "admin";
 
 /** Checks the administrator's password. Wrong guesses count towards the same lock-out as the sign-in page. */
-export function confirmAdmin(by: Actor, password: string): Fail | null {
+export function confirmAdmin(by: Actor, password: string, visitor = ""): Fail | null {
   if (!canOverride(by)) return fail("Only the lab administrator can override results.");
   const s = db().prepare("SELECT display_name, username, password_hash FROM staff WHERE id = ? AND active = 1 AND role = 'admin'").get(by.id) as { display_name: string; username: string; password_hash: string } | undefined;
   if (!s) return fail("Only the lab administrator can override results.");
-  if (lockedUntil(s.username)) return fail("Too many wrong passwords. Wait 15 minutes, then try again.");
+  // On the public demo everyone shares the administrator login, so the lock is per visitor, as at sign-in.
+  const key = visitor ? `${s.username}@${visitor}` : s.username;
+  if (lockedUntil(key)) return fail("Too many wrong passwords. Wait 15 minutes, then try again.");
   if (!password || !verifyPassword(password, s.password_hash)) {
-    recordFailure(s.username);
+    recordFailure(key);
     audit({ type: "system" }, "override.refused", `Override refused for ${s.display_name}: wrong password`, "staff", by.id);
     return fail("That password isn't right. The override wasn't applied.");
   }
@@ -31,14 +33,14 @@ export function confirmAdmin(by: Actor, password: string): Fail | null {
 const noteText = (note: string) => (note.trim() ? ` Reason: ${note.trim().slice(0, 300)}` : "");
 
 /** Approve and release a request now: held, awaiting approval or not yet previewed. */
-export function overrideApprove(orderId: string, by: Actor, password: string, note = ""): { ok: true } | Fail {
+export function overrideApprove(orderId: string, by: Actor, password: string, note = "", visitor = ""): { ok: true } | Fail {
   const o = order(orderId);
   if (!o) return fail("Request not found.");
   if (o.status === "released") return fail("This request is already released.");
   if (o.status === "rejected") return fail("The sample was rejected, so there are no results to approve.");
   const rs = resultsFor(orderId);
   if (!rs.length || rs.some((r) => r.status === "pending")) return fail("Enter the results first. There's nothing to approve yet.");
-  const denied = confirmAdmin(by, password);
+  const denied = confirmAdmin(by, password, visitor);
   if (denied) return denied;
   const d = db(), at = nowIso(), sent = new Date(Date.now() + 60000).toISOString(), p = patient(o.patient_id), L = lab();
   const skipped = checksFor(o).filter((c) => !c.ok).map((c) => c.text);
@@ -71,11 +73,11 @@ export function overrideApprove(orderId: string, by: Actor, password: string, no
  * Withdraw a released report: it is marked superseded (never deleted), the results go back to the worklist, and Gaya
  * checks them again. Revenue for the request stops counting until it is released again.
  */
-export function overrideWithdraw(orderId: string, by: Actor, password: string, note = ""): { ok: true } | Fail {
+export function overrideWithdraw(orderId: string, by: Actor, password: string, note = "", visitor = ""): { ok: true } | Fail {
   const o = order(orderId);
   if (!o) return fail("Request not found.");
   if (o.status !== "released") return fail("Only a released report can be withdrawn.");
-  const denied = confirmAdmin(by, password);
+  const denied = confirmAdmin(by, password, visitor);
   if (denied) return denied;
   const d = db();
   d.exec("BEGIN");

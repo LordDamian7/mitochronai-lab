@@ -16,6 +16,7 @@ const nextId = (table: string, prefix: string, width = 3) => {
 export function registerPatient(input: { full_name: string; sex: string; date_of_birth: string; phone: string; email: string; risk_factors: string[] }, by: string) {
   const name = input.full_name.trim().replace(/\s+/g, " ");
   if (name.length < 3) return fail("Enter the patient's full name.");
+  if (name.length > 80) return fail("Keep the patient's name to 80 characters.");
   if (!["F", "M"].includes(input.sex)) return fail("Choose the patient's sex.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date_of_birth) || Date.parse(input.date_of_birth) > Date.now()) return fail("Enter a valid date of birth (it's also the PDF password).");
   if (input.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) return fail("That e-mail address doesn't look right.");
@@ -38,6 +39,7 @@ export function createRequest(input: { patient_id: string; panels: string[]; req
   if (!p) return fail("Choose a patient.");
   const panels = PANELS.filter((x) => input.panels.includes(x.code));
   if (!panels.length) return fail("Choose at least one test.");
+  if (input.requested_by.trim().length > 80) return fail("Keep the referring clinician's name to 80 characters.");
   const collected = Date.parse(input.collected_at);
   if (Number.isNaN(collected) || collected > Date.now() + 5 * 60000) return fail("The collection time can't be in the future.");
   const d = db(), L = lab(), id = nextId("orders", "ORD-");
@@ -153,6 +155,7 @@ export function rejectSample(orderId: string, reason: string, by: string) {
   if (!o) return fail("Request not found.");
   if (o.status === "released" || o.status === "rejected") return fail("This request is already closed.");
   if (reason.trim().length < 4) return fail("Give the reason for rejecting the sample.");
+  if (reason.trim().length > 300) return fail("Keep the reason to 300 characters.");
   const d = db(), p = patient(o.patient_id);
   d.exec("BEGIN");
   d.prepare("UPDATE orders SET status = 'rejected', reject_reason = ? WHERE id = ?").run(reason.trim(), orderId);

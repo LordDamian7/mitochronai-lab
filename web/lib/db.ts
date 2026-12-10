@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ANALYTES, PANELS, REAGENTS } from "./catalogue";
 import { hashPassword } from "./password";
-import { DEMO_LAB, isDemo } from "./demo";
+import { DEMO_LAB, demoInfo, isDemo } from "./demo";
 
 /**
  * One SQLite file on the lab server. Safety rules live in the database itself:
@@ -207,17 +207,37 @@ function seed(db: DatabaseSync) {
 declare global {
   // eslint-disable-next-line no-var
   var __mitochronaiDb: DatabaseSync | undefined;
+  // eslint-disable-next-line no-var
+  var __mclDemoBorn: number | undefined;
+}
+
+/** Public demo only: throws the database away and starts again from the fictional seed. */
+export function wipeDemo() {
+  if (!isDemo()) throw new Error("wipeDemo is for the public demo only");
+  try { globalThis.__mitochronaiDb?.close(); } catch {}
+  globalThis.__mitochronaiDb = undefined;
+  for (const x of ["", "-wal", "-shm"]) fs.rmSync(DB_PATH + x, { force: true });
 }
 
 export function db(): DatabaseSync {
-  if (globalThis.__mitochronaiDb) return globalThis.__mitochronaiDb;
+  const cached = globalThis.__mitochronaiDb;
+  // The demo wipes itself every few hours, so damage one visitor does doesn't last.
+  if (cached && isDemo() && !(cached as DatabaseSync & { isTransaction?: boolean }).isTransaction && Date.now() - (globalThis.__mclDemoBorn ?? Date.now()) > demoInfo().resetHours * 3.6e6) wipeDemo();
+  else if (cached) return cached;
   fs.mkdirSync(VAR_DIR, { recursive: true });
   const fresh = !fs.existsSync(DB_PATH);
   const d = new DatabaseSync(DB_PATH);
   d.exec(SCHEMA);
   if (fresh) seed(d);
   migrate(d);
-  if (isDemo()) d.prepare("UPDATE labs SET name = ?, address = ?, phone = ?, comments_enabled = 0").run(DEMO_LAB.name, DEMO_LAB.address, DEMO_LAB.phone);
+  if (isDemo()) {
+    d.prepare("UPDATE labs SET name = ?, address = ?, phone = ?, comments_enabled = 0").run(DEMO_LAB.name, DEMO_LAB.address, DEMO_LAB.phone);
+    // A public demo can't be filled up: writes past about 512 MB fail instead of filling the disk.
+    d.exec("PRAGMA max_page_count = 131072");
+    d.exec("CREATE TABLE IF NOT EXISTS demo_meta (born TEXT NOT NULL)");
+    if (!d.prepare("SELECT 1 FROM demo_meta").get()) d.prepare("INSERT INTO demo_meta VALUES (?)").run(nowIso());
+    globalThis.__mclDemoBorn = Date.parse((d.prepare("SELECT born FROM demo_meta").get() as { born: string }).born);
+  }
   globalThis.__mitochronaiDb = d;
   return d;
 }

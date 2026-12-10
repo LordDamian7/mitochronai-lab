@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
-import { DEMO_FOOTER, DEMO_WATERMARK, isDemo, LAB_WEBSITE } from "@/lib/demo";
+import DemoWatermark from "./DemoWatermark";
+import { DEMO_FOOTER, isDemo, LAB_WEBSITE } from "@/lib/demo";
 import { lab } from "@/lib/lab";
 
 /** A blank sheet of the lab's letterhead, for letters, invoices and receipts (same look as the result report). */
@@ -7,7 +8,7 @@ export default function Letterhead({ label, className, draft, editable, children
   const L = lab(), demo = isDemo();
   return (
     <article className={`paper${className ? ` ${className}` : ""}`} aria-label={label}>
-      {demo ? <div className="watermark demo" aria-hidden="true">{DEMO_WATERMARK}</div> : draft && <div className="watermark" aria-hidden="true">DRAFT</div>}
+      {demo ? <DemoWatermark /> : draft && <div className="watermark" aria-hidden="true">DRAFT</div>}
       <img className="band" src="/brand/band-top.png" alt="" />
       <div className="lh-top">
         <img src="/brand/logo.png" alt="MitoChron AI: Intelligence. Health. Impact." />
