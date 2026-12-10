@@ -61,6 +61,7 @@ export default async function LabLayout({ children }: { children: React.ReactNod
           <div className="nav-group" role="group" aria-labelledby="g-front">
             <div className="rail-label" id="g-front">Front desk</div>
             <NavLink href="/frontdesk/ask">Ask Gaya</NavLink>
+            {!isManager(me) && <NavLink href="/documents">Lab documents</NavLink>}
             {canUseFrontDesk(me) && <NavLink href="/frontdesk" exact>Conversations and calls</NavLink>}
             {canUseFrontDesk(me) && <NavLink href="/frontdesk/verify" badge={toVerify} attn={toVerify > 0}>Requests to verify</NavLink>}
             {isManager(me) && <NavLink href="/frontdesk/payments">Payments</NavLink>}
@@ -77,6 +78,7 @@ export default async function LabLayout({ children }: { children: React.ReactNod
             <div className="nav-group" role="group" aria-labelledby="g-system">
               <div className="rail-label" id="g-system">System</div>
               <NavLink href="/settings">Settings</NavLink>
+              <NavLink href="/documents">Documents for Gaya</NavLink>
               {me.role === "admin" && !isDemo() && <NavLink href="/update">Software update</NavLink>}
             </div>
           )}

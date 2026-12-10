@@ -177,3 +177,28 @@ test("without a key, no payment platform is connected", async () => {
   const r = await pay.syncPayments(ADMIN);
   assert.equal(r.ok, false);
 });
+
+test("lab facts for Gaya Voice: public details and every test with its price", async () => {
+  const { labFacts } = await import("@/lib/facts");
+  const f = labFacts();
+  assert.ok(f.name && f.working_days && f.opening_time && f.closing_time);
+  assert.ok(f.tests.length > 5);
+  for (const t of f.tests) assert.ok(t.code && t.name && t.price_ngn > 0 && typeof t.fasting === "boolean");
+  assert.equal(JSON.stringify(f).match(/password|email|patient/i), null);
+});
+
+test("a call signed the way Gaya Voice signs it is accepted", () => {
+  const secret = "v".repeat(40);
+  const body = JSON.stringify({ ref: "gv-test-room-1", started_at: "2026-12-10T09:00:00Z", ended_at: "2026-12-10T09:00:07.200000Z",
+    turns: [{ at: "2026-12-10T09:00:00Z", speaker: "gaya", text: "Hello." }, { at: "2026-12-10T09:00:03.500000Z", speaker: "caller", text: "Open Saturday?" }] });
+  // Same recipe as gaya_voice/webapp.py sign(): "sha256=" + hex HMAC-SHA256 of the exact body bytes.
+  const sig = "sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex");
+  assert.equal(fd.validCallSignature(body, sig, secret), true);
+  const r = fd.importCall(JSON.parse(body));
+  assert.ok(r.ok);
+});
+
+test("questions with a value are treated as asking for interpretation; ordinary questions aren't", () => {
+  for (const q of ["Is my glucose of 9 mmol/L high?", "is a HbA1c of 7% bad"]) assert.equal(ruleAnswer(q, "customer")!.kind, "no_interpretation", q);
+  for (const q of ["Is the lab open on Sunday?", "Is it okay to eat before a lipid profile?", "How much is a lipid profile?"]) assert.notEqual(ruleAnswer(q, "customer")?.kind, "no_interpretation", q);
+});

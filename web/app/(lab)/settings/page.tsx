@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
+import { ApiKeyForm } from "@/components/BrainSettings";
+import { apiConfig, PROVIDERS } from "@/lib/brain";
+import { canStoreSecrets } from "@/lib/secrets";
 import ModelPicker from "@/components/ModelPicker";
 import { requireUser } from "@/lib/auth";
 import { DEMO_DISABLED, isDemo } from "@/lib/demo";
@@ -11,7 +14,7 @@ import { isManager, ROLE_LABEL, type Role } from "@/lib/staff";
 export const metadata = { title: "Settings" };
 const MODELS = [
   ["local", "Local language model on the lab's computer (for drafting)", "Runs on this computer through Ollama; drafts stay in the building. Planned: blocking the model from the internet is not enforced yet."],
-  ["byo", "The lab's own API key", "Planned: the lab pays its model provider directly. Not connected yet."],
+  ["byo", "The lab's own API key", "Gaya's general answers to staff come from a cloud model the lab pays for (OpenAI, Anthropic or another). Staff questions are sent to that provider; lab facts and the safety rules never depend on it."],
   ["connect", "MitochronAi Connect", "Planned: a managed model. Not available yet."],
 ] as const;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -80,6 +83,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </section>
         </div>
       </form>
+      {canEdit && (
+        <div style={{ marginTop: 18 }}>
+          <section className="panel" aria-labelledby="h-api">
+            <div className="panel-head"><div><h2 id="h-api">Model API key</h2><p>{L.model_source === "byo" ? "In use: Gaya's general answers come from this API" : "Used when \"The lab's own API key\" is chosen above"}</p></div></div>
+            <div className="panel-body">
+              <ApiKeyForm api={isDemo() ? null : apiConfig()} providers={PROVIDERS} disabled={isDemo()} secretsReady={canStoreSecrets()} />
+              {isDemo() && <p className="sub">{DEMO_DISABLED}</p>}
+            </div>
+          </section>
+        </div>
+      )}
       {(L.model_source === "local" || isDemo()) && (
         <section className="panel" aria-labelledby="h-local">
           <div className="panel-head"><div><h2 id="h-local">Local language model (for drafting)</h2><p>Choose, download and test the model Gaya drafts with on this computer</p></div></div>

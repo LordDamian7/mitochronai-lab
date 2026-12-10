@@ -164,6 +164,24 @@ CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY, provider TEXT NOT NULL, reference TEXT NOT NULL, amount_ngn INTEGER NOT NULL, status TEXT NOT NULL,
   paid_at TEXT, customer_email TEXT, channel TEXT, order_id TEXT REFERENCES orders(id), match_note TEXT, synced_at TEXT NOT NULL
 );
+-- Gaya's model by API key ("byo"). The key is encrypted with MCL_SECRET_KEY; only its last 4 characters are shown.
+CREATE TABLE IF NOT EXISTS model_api (
+  id INTEGER PRIMARY KEY CHECK (id = 1), provider TEXT NOT NULL, base_url TEXT NOT NULL, model TEXT NOT NULL,
+  key_name TEXT NOT NULL, key_enc TEXT, key_hint TEXT, updated_by TEXT, updated_at TEXT, last_test_at TEXT, last_test_ok INTEGER
+);
+-- The lab's documents for Gaya (SOPs, policies, instructions, skills). Replaced versions stay, archived (active = 0).
+CREATE TABLE IF NOT EXISTS lab_documents (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('sop','policy','instruction','skill','other')),
+  audience TEXT NOT NULL DEFAULT 'staff' CHECK (audience IN ('staff','everyone')),
+  filename TEXT, body TEXT NOT NULL, chars INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1, replaces TEXT REFERENCES lab_documents(id),
+  uploaded_by TEXT NOT NULL, uploaded_at TEXT NOT NULL, archived_by TEXT, archived_at TEXT
+);
+-- Passages of each document, searched when Gaya answers.
+CREATE TABLE IF NOT EXISTS lab_doc_chunks (
+  doc_id TEXT NOT NULL REFERENCES lab_documents(id), n INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (doc_id, n)
+);
 `;
 
 function parseCsv(text: string): Record<string, string>[] {
@@ -270,6 +288,8 @@ export function db(): DatabaseSync {
  * the catalogue is reference data and is refreshed from lib/catalogue.ts; prices and stock are only ever added, never overwritten.
  */
 function migrate(d: DatabaseSync) {
+  // The A2A channel was removed (owner's decision, 2026-12-10): drop its tables from any copy that had them.
+  d.exec("DROP TABLE IF EXISTS a2a_messages; DROP TABLE IF EXISTS a2a_peers; DROP TABLE IF EXISTS a2a_settings;");
   const staffCols = new Set((d.prepare("PRAGMA table_info(staff)").all() as { name: string }[]).map((c) => c.name));
   if (!staffCols.has("must_change_password")) d.exec("ALTER TABLE staff ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
   widenStaffRoles(d);

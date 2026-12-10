@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { answer, openOn, panelsIn, ruleAnswer, type Reply } from "./assistant";
+import { answer, customerAnswer, openOn, panelsIn, ruleAnswer, type Reply } from "./assistant";
 import { audit, db, nowIso } from "./db";
 import { demoContactProblem, isDemo } from "./demo";
 import { createRequest, registerPatient } from "./entry";
@@ -218,10 +218,7 @@ export function publicTurn(key: string | null, action: "start" | "message" | "bo
       }
     } else {
       setTopic(c.id, t);
-      const r = ruleAnswer(t, "customer") ?? {
-        text: `I don't have that in the lab's information, so I won't guess. A member of staff can help: call ${lab().phone} during opening hours, or book a test and add your question in the notes.`,
-        sources: [], kind: "unknown" as const, handoff: true,
-      };
+      const r = customerAnswer(t);
       gaya(r.text, r.sources);
       setOutcome(c.id, outcomeOf(r));
     }
