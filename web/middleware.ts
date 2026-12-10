@@ -11,7 +11,13 @@ export function middleware(req: NextRequest) {
   const ip = ipFrom(req.headers);
   if (process.env.MCL_LOG_IP_HEADERS === "1") logIpHeaders(req.headers);
   const ok = allow("any", ip, 600, 60_000) && (req.method !== "POST" || allow("post", ip, 60, 60_000));
-  if (ok) return NextResponse.next();
+  if (ok) {
+    // Keep the demo out of search results, and tell browsers to use HTTPS only (the host serves it over HTTPS).
+    const res = NextResponse.next();
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    if (req.headers.get("x-forwarded-proto") === "https") res.headers.set("Strict-Transport-Security", "max-age=31536000");
+    return res;
+  }
   return new NextResponse("Too many requests from your address. Wait a minute, then try again.", { status: 429, headers: { "Retry-After": "60", "Content-Type": "text/plain; charset=utf-8" } });
 }
 

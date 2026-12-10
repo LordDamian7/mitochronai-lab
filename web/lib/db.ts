@@ -141,6 +141,29 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   qty INTEGER NOT NULL CHECK (qty > 0), unit TEXT NOT NULL, unit_cost_ngn INTEGER NOT NULL CHECK (unit_cost_ngn >= 0),
   PRIMARY KEY (purchase_id, line)
 );
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL CHECK (channel IN ('staff_chat','web_chat','phone')),
+  public_key TEXT UNIQUE, staff_id TEXT REFERENCES staff(id),
+  started_at TEXT NOT NULL, last_at TEXT NOT NULL, ended_at TEXT, duration_s INTEGER,
+  customer_name TEXT, customer_phone TEXT, topic TEXT,
+  outcome TEXT NOT NULL DEFAULT 'open' CHECK (outcome IN ('open','answered','handed_off','request_drafted','abandoned')),
+  consent INTEGER NOT NULL DEFAULT 0, source_ref TEXT UNIQUE, state TEXT
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id),
+  at TEXT NOT NULL, speaker TEXT NOT NULL CHECK (speaker IN ('customer','gaya','staff')), text TEXT NOT NULL, sources TEXT
+);
+CREATE TABLE IF NOT EXISTS draft_requests (
+  id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id), created_at TEXT NOT NULL,
+  full_name TEXT NOT NULL, sex TEXT NOT NULL, date_of_birth TEXT NOT NULL, phone TEXT NOT NULL, email TEXT NOT NULL DEFAULT '',
+  panels TEXT NOT NULL, preferred_day TEXT, notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'to_verify' CHECK (status IN ('to_verify','accepted','rejected')),
+  decided_by TEXT REFERENCES staff(id), decided_at TEXT, decision_note TEXT, order_id TEXT REFERENCES orders(id)
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY, provider TEXT NOT NULL, reference TEXT NOT NULL, amount_ngn INTEGER NOT NULL, status TEXT NOT NULL,
+  paid_at TEXT, customer_email TEXT, channel TEXT, order_id TEXT REFERENCES orders(id), match_note TEXT, synced_at TEXT NOT NULL
+);
 `;
 
 function parseCsv(text: string): Record<string, string>[] {
