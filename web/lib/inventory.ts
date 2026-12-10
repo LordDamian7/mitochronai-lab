@@ -109,6 +109,7 @@ export function decideLot(lotId: number, decision: "accepted" | "rejected", note
   const d = db(), l = d.prepare("SELECT * FROM reagent_lots WHERE id = ?").get(lotId) as Lot | undefined;
   if (!l) return { ok: false, reason: "Lot not found." };
   if (note.trim().length < 4) return { ok: false, reason: "Record the verification result (for example: new-lot QC L1 and L2 within limits)." };
+  if (note.trim().length > 300) return { ok: false, reason: "Keep the verification note to 300 characters." };
   const r = reagents().find((x) => x.id === l.reagent_id)!;
   d.prepare("UPDATE reagent_lots SET qa_status = ?, qa_by = ?, qa_on = ?, qa_note = ? WHERE id = ?").run(decision, by, day(nowIso()), note.trim(), lotId);
   audit({ type: "human", id: by }, decision === "accepted" ? "stock.lot_accepted" : "stock.lot_rejected", `${r.name} lot ${l.lot_no} ${decision} by QA: ${note.trim()}`, "reagent", r.id);

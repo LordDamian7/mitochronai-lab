@@ -2,11 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isDemo } from "@/lib/demo";
 import { createRequest, registerPatient } from "@/lib/entry";
 import { publish } from "@/lib/events";
 import TestPicker from "@/components/TestPicker";
 import { canSeeBusiness, prices } from "@/lib/business";
 import { PANELS } from "@/lib/rules";
+import { canEnterResults } from "@/lib/staff";
 
 export const metadata = { title: "New request" };
 
@@ -35,7 +37,7 @@ async function submit(formData: FormData) {
   }, me.id);
   if (!r.ok) return err(r.reason);
   publish("request.created", r.id, me.display_name);
-  redirect(`/orders/${r.id}/enter`);
+  redirect(canEnterResults(me) ? `/orders/${r.id}/enter` : `/orders/${r.id}`);
 }
 
 export default async function NewRequest({ searchParams }: { searchParams: Promise<{ mode?: string; error?: string; patient?: string }> }) {
@@ -65,10 +67,11 @@ export default async function NewRequest({ searchParams }: { searchParams: Promi
               </label>
             ) : (
               <div className="formgrid">
+                {isDemo() && <div className="notice span2" role="note" style={{ background: "var(--warn-bg)", color: "var(--warn)" }}>Demo: use made-up details only. Phone in the form 0800 000 1234; e-mail ending in @example.com. Other visitors can see what you type.</div>}
                 <label className="field span2" htmlFor="full_name">Full name<input id="full_name" name="full_name" required autoComplete="off" /></label>
                 <label className="field" htmlFor="sex">Sex<select id="sex" name="sex" required defaultValue=""><option value="" disabled>Choose…</option><option value="F">Female</option><option value="M">Male</option></select></label>
                 <label className="field" htmlFor="date_of_birth">Date of birth<input id="date_of_birth" name="date_of_birth" type="date" required /></label>
-                <label className="field" htmlFor="phone">Phone<input id="phone" name="phone" inputMode="tel" autoComplete="off" /></label>
+                <label className="field" htmlFor="phone">Phone<input id="phone" name="phone" inputMode="tel" autoComplete="off" placeholder={isDemo() ? "0800 000 1234" : undefined} /></label>
                 <label className="field" htmlFor="email">E-mail<input id="email" name="email" type="email" autoComplete="off" placeholder="name@example.com" /></label>
                 <fieldset className="field span2 checks-inline"><legend>Risk factors (change the Mantoux cut-off to ≥ 5 mm)</legend>
                   {[["HIV", "HIV"], ["immunosuppression", "Immunosuppression"], ["recent_TB_contact", "Recent TB contact"]].map(([v, l]) =>

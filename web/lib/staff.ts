@@ -8,9 +8,29 @@ import { checkPassword, clearFailures, lockedUntil, normaliseUsername, recordFai
  * administrator. Guard rails are checked against the database at the moment of the change, so the lab can never
  * lose its last chief scientist or administrator, and nobody can disable or demote themselves.
  */
-export type Role = "scientist" | "chief_scientist" | "admin";
-export const ROLES: Role[] = ["scientist", "chief_scientist", "admin"];
-export const ROLE_LABEL: Record<Role, string> = { scientist: "Medical lab scientist", chief_scientist: "Chief scientist", admin: "Administrator" };
+export type Role = "scientist" | "chief_scientist" | "admin" | "technician" | "intern" | "assistant" | "undergraduate";
+/** In the order they appear in menus: seniority first. */
+export const ROLES: Role[] = ["chief_scientist", "admin", "scientist", "technician", "intern", "assistant", "undergraduate"];
+export const ROLE_LABEL: Record<Role, string> = {
+  chief_scientist: "Chief scientist", admin: "Administrator", scientist: "Medical lab scientist", technician: "Medical lab technician",
+  intern: "Medical lab intern", assistant: "Medical lab assistant", undergraduate: "Lab undergraduate",
+};
+/** Assistants and undergraduates register patients and handle samples; they don't enter or correct results. */
+export const NO_RESULT_ENTRY: Role[] = ["assistant", "undergraduate"];
+export const canEnterResults = (a: { role: string }) => !NO_RESULT_ENTRY.includes(a.role as Role);
+export const NO_ENTRY_REASON = "Medical lab assistants and lab undergraduates can't enter or correct results. Ask a scientist, technician or intern on duty.";
+/** Interns and undergraduates on placement are paid an allowance; everyone else a salary. */
+export const payWord = (role: Role) => (role === "intern" || role === "undergraduate" ? "allowance" : "salary");
+/** What each role does, as written into the employment letter. */
+export const ROLE_DUTIES: Record<Role, string[]> = {
+  chief_scientist: ["Direct the laboratory and its quality system", "Verify, approve and release every result report", "Supervise scientists, technicians, interns and students", "Approve new reagent lots and equipment for use"],
+  admin: ["Run the laboratory office: staff records, roster, prices and purchasing", "Receive deliveries and keep invoices and receipts", "Keep the audit log and the software up to date", "Approve, correct or withdraw results when required, with your password"],
+  scientist: ["Receive and check samples", "Perform tests to the laboratory's procedures and enter results", "Run quality control and record it", "Phone critical results to the clinician and record the read-back"],
+  technician: ["Prepare samples, reagents and equipment for testing", "Perform the tests you are trained and authorised for, under a scientist's supervision", "Clean, maintain and log equipment", "Keep stock and report shortages"],
+  intern: ["Work through the internship programme across every section of the laboratory", "Perform tests under the supervision of a medical laboratory scientist", "Keep your logbook up to date for sign-off", "Follow every procedure, safety and confidentiality rule"],
+  assistant: ["Register patients and collect or receive samples", "Label, sort and deliver samples to the bench", "Clean and prepare the work areas and wash glassware", "Help with stock-keeping and deliveries"],
+  undergraduate: ["Take part in the industrial-training (SIWES) placement plan", "Observe and assist with tests under direct supervision", "Keep your training logbook and present it for signing", "Follow every procedure, safety and confidentiality rule"],
+};
 type Actor = { id: string; role: string };
 type Fail = { ok: false; reason: string };
 const fail = (reason: string): Fail => ({ ok: false, reason });
@@ -153,4 +173,60 @@ export function takeOnce(id: string | undefined, viewerId: string, now = Date.no
   if (!id) return null;
   const row = db().prepare("SELECT text FROM one_time_notes WHERE id = ? AND viewer_id = ? AND expires_at > ?").get(id, viewerId, new Date(now).toISOString()) as { text: string } | undefined;
   return row?.text ?? null;
+}
+
+// ── Salaries by role ─────────────────────────────────────────────────────────
+export function salaries(): Partial<Record<Role, number>> {
+  return Object.fromEntries((db().prepare("SELECT role, monthly_ngn FROM role_salaries").all() as { role: Role; monthly_ngn: number }[]).map((r) => [r.role, r.monthly_ngn]));
+}
+
+/** Save the monthly pay for each role. A blank box leaves that role without a set amount. Every change is audited. */
+export function setSalaries(input: Partial<Record<Role, string>>, by: Actor): { ok: true; changed: number } | Fail {
+  if (!isManager(by)) return fail("Only a chief scientist or an administrator can set salaries.");
+  const current = salaries(), next: [Role, number | null][] = [];
+  for (const r of ROLES) {
+    const raw = (input[r] ?? "").replace(/[₦,\s]/g, "");
+    if (raw === "") { next.push([r, null]); continue; }
+    const v = Number(raw);
+    if (!Number.isInteger(v) || v < 0 || v > 100_000_000) return fail(`${ROLE_LABEL[r]}: enter a whole number of naira (0 to 100,000,000).`);
+    next.push([r, v]);
+  }
+  const d = db(), at = nowIso(), money = (n: number | undefined | null) => (n === undefined || n === null ? "not set" : `₦${n.toLocaleString("en-NG")}`);
+  let changed = 0;
+  d.exec("BEGIN");
+  try {
+    for (const [r, v] of next) {
+      if ((current[r] ?? null) === v) continue;
+      if (v === null) d.prepare("DELETE FROM role_salaries WHERE role = ?").run(r);
+      else d.prepare("INSERT INTO role_salaries VALUES (?,?,?,?) ON CONFLICT(role) DO UPDATE SET monthly_ngn = excluded.monthly_ngn, updated_by = excluded.updated_by, updated_at = excluded.updated_at").run(r, v, by.id, at);
+      audit({ type: "human", id: by.id }, "staff.salary", `${ROLE_LABEL[r]} monthly ${payWord(r)}: ${money(current[r])} → ${money(v)}`, "role", r);
+      changed++;
+    }
+    d.exec("COMMIT");
+  } catch (e) {
+    d.exec("ROLLBACK");
+    return fail(e instanceof Error ? e.message : "Saving failed.");
+  }
+  return { ok: true, changed };
+}
+
+// ── Who is on duty ───────────────────────────────────────────────────────────
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** Today's weekday in Lagos, 1 = Monday … 7 = Sunday. */
+export const lagosWeekday = (now = Date.now()) => ((new Date(now + 3600000).getUTCDay() + 6) % 7) + 1;
+
+/** Active staff on the roster for each weekday (1-7), most senior first. */
+export function dutyByDay(): Record<number, { id: string; display_name: string; role: Role }[]> {
+  const rows = db().prepare(`SELECT r.weekday, s.id, s.display_name, s.role FROM duty_roster r JOIN staff s ON s.id = r.staff_id
+    WHERE s.active = 1 ORDER BY r.weekday, s.display_name`).all() as { weekday: number; id: string; display_name: string; role: Role }[];
+  const out: Record<number, { id: string; display_name: string; role: Role }[]> = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+  for (const r of rows) out[r.weekday]?.push({ id: r.id, display_name: r.display_name, role: r.role });
+  for (const k of Object.keys(out)) out[Number(k)].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || a.display_name.localeCompare(b.display_name));
+  return out;
+}
+
+/** "Monday, Tuesday and Wednesday" from roster weekdays. */
+export function dayList(days: number[]): string {
+  const names = [...new Set(days)].sort().map((d) => WEEKDAYS[d - 1]);
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

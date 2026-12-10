@@ -3,12 +3,13 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateTime, shortDateTime } from "@/lib/format";
 import { checksFor, heldOrders, lab, patient, type Order } from "@/lib/lab";
+import { canEnterResults } from "@/lib/staff";
 
 export const metadata = { title: "Held by Gaya" };
 
 export default async function GayaPage() {
-  await requireUser();
-  const L = lab(), held = heldOrders();
+  const me = await requireUser();
+  const L = lab(), held = heldOrders(), entry = canEnterResults(me);
   const waiting = db().prepare(`SELECT * FROM orders WHERE status = 'in_progress' AND id IN (SELECT order_id FROM results WHERE status = 'pending') ORDER BY received_at`).all() as Order[];
   const recent = db().prepare(`SELECT * FROM audit_log WHERE actor_type = 'gaya' ORDER BY id DESC LIMIT 10`).all() as { id: number; at: string; action: string; detail: string }[];
   return (
@@ -30,7 +31,7 @@ export default async function GayaPage() {
             <div className="panel-body">
               <div className="checks">{failed.map((c, i) => <div className="check" key={i}><i className="bad">HOLD</i><span>{c.text}</span></div>)}</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Link className="btn btn-primary" href={`/orders/${o.id}/enter`}>Correct results</Link>
+                <Link className="btn btn-primary" href={`/orders/${o.id}${entry ? "/enter" : ""}`}>{entry ? "Correct results" : "Open request"}</Link>
                 <Link className="btn" href={`/orders/${o.id}`}>Open record</Link>
               </div>
             </div>
@@ -41,7 +42,7 @@ export default async function GayaPage() {
         <section className="panel" aria-labelledby="h-wait">
           <div className="panel-head"><div><h2 id="h-wait">Waiting for results</h2><p>Requests created but not yet entered</p></div></div>
           <div className="panel-body" style={{ paddingTop: 4 }}>{waiting.length ? <ol className="timeline">{waiting.map((o) => { const p = patient(o.patient_id); return (
-            <li key={o.id}><time>{shortDateTime(o.received_at)}</time><span><Link href={`/orders/${o.id}/enter`}>{p.lab_patient_id} · {p.full_name}</Link></span></li>); })}</ol>
+            <li key={o.id}><time>{shortDateTime(o.received_at)}</time><span><Link href={`/orders/${o.id}${entry ? "/enter" : ""}`}>{p.lab_patient_id} · {p.full_name}</Link></span></li>); })}</ol>
             : <p className="sub" style={{ margin: 0 }}>None.</p>}</div>
         </section>
         <section className="panel" aria-labelledby="h-act">

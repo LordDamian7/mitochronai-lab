@@ -2,7 +2,7 @@ import { criticalCheck } from "./critical";
 import { audit, db, nowIso } from "./db";
 
 // ── Row types ───────────────────────────────────────────────────────────────
-export type Lab = { id: string; name: string; address: string; phone: string; working_days: string; opening_time: string; closing_time: string; assistant_name: string; comments_enabled: number; model_source: "local" | "byo" | "connect" };
+export type Lab = { id: string; name: string; address: string; phone: string; working_days: string; opening_time: string; closing_time: string; assistant_name: string; comments_enabled: number; model_source: "local" | "byo" | "connect"; local_model: string | null };
 export type Patient = { id: string; lab_patient_id: string; full_name: string; sex: "F" | "M"; date_of_birth: string; email: string; phone: string; risk_factors: string };
 export type Order = { id: string; patient_id: string; requested_by: string; received_at: string; fasting_hours: number | null; status: string; reject_reason: string | null };
 export type Result = { id: string; order_id: string; test_code: string; collected_at: string; tested_at: string | null; read_at: string | null; performed_by: string | null; value_numeric: number | null; value_text: string | null; unit: string | null; value_source: string | null; flag: string | null; status: string; approved_by: string | null; approved_at: string | null; released_at: string | null };
@@ -146,9 +146,9 @@ export function approveAndSend(orderId: string, chiefId: string): { ok: true } |
     d.prepare("UPDATE results SET status = 'released', approved_by = ?, approved_at = ?, released_at = ? WHERE order_id = ?").run(chiefId, at, at, orderId);
     d.prepare("UPDATE orders SET status = 'released' WHERE id = ?").run(orderId);
     d.prepare("UPDATE reports SET status = 'final', approved_by = ?, approved_at = ?, email_status = 'sent', email_sent_at = ? WHERE id = ?").run(chiefId, at, sent, rep.id);
-    audit({ type: "human", id: chiefId }, "report.approved", `${p.lab_patient_id} ${p.full_name}: previewed report v${rep.version} approved`, "order", orderId);
+    audit({ type: "human", id: chiefId }, "report.approved", `${p.lab_patient_id}: previewed report v${rep.version} approved`, "order", orderId);
     audit({ type: "gaya", model: L.model_source }, "report.finalised", `Signed report ${p.lab_patient_id} v${rep.version} issued (PDF)`, "order", orderId);
-    audit({ type: "gaya", model: L.model_source }, "email.sent", `Result e-mail with the PDF sent to ${p.email} (demo: delivery not connected yet)`, "order", orderId);
+    audit({ type: "gaya", model: L.model_source }, "email.sent", `Result e-mail with the PDF sent to the patient's address on file (demo: delivery not connected yet)`, "order", orderId);
     d.exec("COMMIT");
   } catch (e) {
     d.exec("ROLLBACK");

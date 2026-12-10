@@ -26,7 +26,7 @@ export function queryAudit(f: AuditFilter): AuditRow[] {
 }
 
 /** Entries only a chief scientist or administrator may see: they carry prices, costs or staff details. */
-export const MANAGER_ONLY_ACTIONS = ["price.%", "prices.%", "stock.%", "staff.%", "audit.%", "auth.%"];
+export const MANAGER_ONLY_ACTIONS = ["price.%", "prices.%", "stock.%", "staff.%", "audit.%", "auth.%", "purchase.%"];
 export const scientistSafeSql = MANAGER_ONLY_ACTIONS.map(() => "action NOT LIKE ?").join(" AND ");
 
 export const auditActions = () => (db().prepare("SELECT DISTINCT action FROM audit_log ORDER BY action").all() as { action: string }[]).map((r) => r.action);

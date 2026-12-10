@@ -1,0 +1,30 @@
+# Render blueprint for the public demo (fictional data only). Free plan: sleeps after 15 minutes without visitors and
+# starts again from the fictional data when it wakes. Real patient data must never be put on this service.
+services:
+  - type: web
+    name: mitochronai-lab-demo
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: web
+    buildCommand: npm ci && npx next build
+    startCommand: node node_modules/next/dist/bin/next start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: MCL_DEMO
+        value: "1"
+      - key: MCL_DEMO_RESET_HOURS
+        value: "6"
+      - key: MCL_DEMO_HOST
+        value: Render (Render Services, Inc.), Frankfurt, Germany
+      # Until the visitor-address header is confirmed on Render, log which headers arrive (masked), then set
+      # MCL_IP_HEADER (or MCL_TRUST_PROXY=1) and turn this off.
+      - key: MCL_LOG_IP_HEADERS
+        value: "1"

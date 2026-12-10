@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import UploadUpdate from "@/components/UploadUpdate";
 import { requireUser } from "@/lib/auth";
+import { isDemo } from "@/lib/demo";
 import { staffMap } from "@/lib/lab";
 import { appInfo, discardStaged, requestInstall, stagedUpdate, supervisorAlive, updateHistory, updateStatus } from "@/lib/updater";
 
@@ -12,7 +13,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-di
 async function installNow() {
   "use server";
   const me = await requireUser();
-  if (me.role !== "admin") redirect("/dashboard?denied=update");
+  if (me.role !== "admin" || isDemo()) redirect("/dashboard?denied=update");
   const r = requestInstall(me);
   if (!r.ok) redirect(`/update?error=${encodeURIComponent(r.reason)}`);
   redirect("/update?installing=1");
@@ -20,14 +21,14 @@ async function installNow() {
 async function discard() {
   "use server";
   const me = await requireUser();
-  if (me.role !== "admin") redirect("/dashboard?denied=update");
+  if (me.role !== "admin" || isDemo()) redirect("/dashboard?denied=update");
   discardStaged(me);
   redirect("/update");
 }
 
 export default async function UpdatePage({ searchParams }: { searchParams: Promise<{ staged?: string; installing?: string; error?: string }> }) {
   const me = await requireUser();
-  if (me.role !== "admin") redirect("/dashboard?denied=update");
+  if (me.role !== "admin" || isDemo()) redirect("/dashboard?denied=update");
   const { staged: justStaged, installing, error } = await searchParams;
   const app = appInfo(), staged = stagedUpdate(), alive = supervisorAlive(), status = updateStatus(), staff = staffMap(), history = updateHistory();
   return (

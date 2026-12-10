@@ -6,7 +6,9 @@ import { publish } from "@/lib/events";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { catalogFor, checksFor, currentReport, hasPreviewed, lab, order, orderState, patient, resultsFor, staffMap } from "@/lib/lab";
-import { approveAction } from "./actions";
+import { approveAction, overrideAction } from "./actions";
+import { canOverride } from "@/lib/override";
+import { canEnterResults } from "@/lib/staff";
 import { CALL_ROLES, callsFor, criticalsNeedingCall, recordCall, type CallRole } from "@/lib/critical";
 import { refText, shortDateTime, unit } from "@/lib/format";
 import { resultText } from "@/lib/rules";
@@ -43,10 +45,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: o ? patient(o.patient_id).lab_patient_id : "Not found" };
 }
 
-export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; approved?: string; saved?: string; held?: string; called?: string }> }) {
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; approved?: string; saved?: string; held?: string; called?: string; withdrawn?: string }> }) {
   const me = await requireUser();
   const { id } = await params;
-  const { error, approved, saved, held, called } = await searchParams;
+  const { error, approved, saved, held, called, withdrawn } = await searchParams;
   const o = order(id);
   if (!o) notFound();
   const p = patient(o.patient_id), rs = resultsFor(id), staff = staffMap(), L = lab();
@@ -56,7 +58,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const allOk = checks.every((c) => c.ok);
   const rep = o.status === "rejected" ? undefined : currentReport(id);
   const previewed = rep ? hasPreviewed(rep.id, me.id) : false;
-  const isChief = me.role === "chief_scientist";
+  const isChief = me.role === "chief_scientist", admin = canOverride(me);
   const canApprove = isChief && o.status === "awaiting_approval" && rep?.status === "draft" && previewed && allOk;
   const toCall = o.status === "rejected" ? [] : criticalsNeedingCall(id), calls = callsFor(id);
   const history = db().prepare("SELECT * FROM audit_log WHERE entity = 'order' AND entity_id = ? ORDER BY id DESC LIMIT 12").all(id) as { id: number; at: string; actor_type: string; actor_id: string | null; action: string; detail: string }[];
@@ -76,13 +78,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <StatePill state={state} />
-          {(state === "awaiting_results" || state === "held" || state === "awaiting_approval") &&
+          {canEnterResults(me) && (state === "awaiting_results" || state === "held" || state === "awaiting_approval" || (state === "released" && admin)) &&
             <Link className={`btn${state === "awaiting_results" ? " btn-primary" : ""}`} href={`/orders/${id}/enter`}>{state === "awaiting_results" ? "Enter results" : "Correct results"}</Link>}
         </div>
       </div>
       {error && <div className="notice err" role="alert">{error}</div>}
       {approved && <div className="notice" role="status" style={{ background: "var(--ok-bg)", color: "var(--ok)" }}>Approved and sent to {p.email}.</div>}
       {saved && state === "awaiting_approval" && <div className="notice" role="status" style={{ background: "var(--ok-bg)", color: "var(--ok)" }}>Results saved. Every check passed, and Gaya drafted the report for the chief scientist&apos;s approval.</div>}
+      {withdrawn && <div className="notice" style={{ background: "var(--warn-bg)", color: "var(--warn)" }} role="status">Report withdrawn. It&apos;s marked superseded, the results are back on the worklist, and the withdrawal is in the audit log. Tell the patient and the clinician.</div>}
       {called && <div className="notice" role="status" style={{ background: "var(--ok-bg)", color: "var(--ok)" }}>Call recorded with read-back. It&apos;s in the audit log.</div>}
       {held && state === "held" && <div className="notice err" role="status">Results saved, but Gaya is holding this request. See the failed checks below, then correct the results or the record.</div>}
 
@@ -166,6 +169,23 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 </>}
               </div>
             </section>
+            {admin && !pending && (
+              <section className="panel" aria-labelledby="h-ovr">
+                <div className="panel-head"><div><h2 id="h-ovr">Administrator override</h2><p>Type your password to {o.status === "released" ? "withdraw this report or correct it" : "approve and release now, whatever the checks say"}. Every override is in the audit log.</p></div></div>
+                <form action={overrideAction} className="panel-body formgrid">
+                  <input type="hidden" name="orderId" value={id} />
+                  <input type="hidden" name="what" value={o.status === "released" ? "withdraw" : "approve"} />
+                  {o.status !== "released" && !allOk && <p className="span2 sub" style={{ margin: 0 }}>Approving releases the results over Gaya&apos;s hold: {checks.filter((c) => !c.ok).map((c) => c.text).join(" · ")}</p>}
+                  <label className="field" htmlFor="ovr-password">Your password<input id="ovr-password" name="password" type="password" required autoComplete="current-password" /></label>
+                  <label className="field" htmlFor="ovr-note">Reason (optional, goes in the audit log)<input id="ovr-note" name="note" maxLength={300} autoComplete="off" /></label>
+                  <div className="span2" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {o.status === "released"
+                      ? <><button className="btn" type="submit" style={{ color: "var(--crit)" }}>Withdraw released report</button><Link className="btn" href={`/orders/${id}/enter`}>Correct results</Link></>
+                      : <button className="btn" type="submit">Approve and release now</button>}
+                  </div>
+                </form>
+              </section>
+            )}
             <section className="panel" aria-labelledby="h-hist">
               <div className="panel-head"><h2 id="h-hist">History</h2></div>
               <div className="panel-body" style={{ paddingTop: 4 }}>

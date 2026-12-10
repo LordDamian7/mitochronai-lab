@@ -1,0 +1,10 @@
+# Every day at 03:00 Lagos time (02:00 UTC). Enable with: systemctl enable --now mitochronai-reset.timer
+[Unit]
+Description=Daily reset of the MitochronAi Lab public demo
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

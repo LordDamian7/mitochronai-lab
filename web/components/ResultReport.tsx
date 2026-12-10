@@ -2,32 +2,39 @@
 import { refText, unit } from "@/lib/format";
 import { catalogFor, lab, patient, resultsFor, staffMap, type Order, type Report } from "@/lib/lab";
 import { ageAt, resultText } from "@/lib/rules";
+import { ROLE_LABEL, type Role } from "@/lib/staff";
+import DemoWatermark from "./DemoWatermark";
+import { DEMO_FOOTER, isDemo, LAB_WEBSITE } from "@/lib/demo";
 
 // Signature images on file. A scientist without one gets "[signature on file]".
-const SIG: Record<string, string> = { "STF-001": "/brand/sig-chief-gram-stain.png", "STF-002": "/brand/sig-taenia-solium.png" };
+const SIG_ON_FILE: Record<string, string> = { "STF-001": "/brand/sig-chief-gram-stain.png", "STF-002": "/brand/sig-taenia-solium.png" };
 const tz = { timeZone: "Africa/Lagos" } as const;
 const dt = (iso: string | null) => (iso ? `${new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", ...tz })}, ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...tz })}` : "—");
+// "Medical lab scientist" -> "Medical Lab Scientist" for the signature line.
+const title = (role: string) => (ROLE_LABEL[role as Role] ?? "Medical lab scientist").replace(/(^|\s)\w/g, (c) => c.toUpperCase());
 const FLAG: Record<string, string> = { N: "Normal", H: "H", L: "L", C: "CRITICAL", POS: "POSITIVE", NEG: "NEGATIVE", A: "ABNORMAL" };
 
 /** The patient's result, laid out like the lab's sample report on the MitoChron letterhead. */
 export default function ResultReport({ order: o, report }: { order: Order; report: Report }) {
   const L = lab(), p = patient(o.patient_id), rs = resultsFor(o.id), staff = staffMap();
-  const final = report.status === "final";
+  const final = report.status === "final", demo = isDemo();
+  // The public demo never shows a signature image: its reports are specimens, not documents anyone could pass off as real.
+  const SIG: Record<string, string> = demo ? {} : SIG_ON_FILE, noSig = demo ? "[demo signature]" : "[signature on file]";
   const groups = new Map<string, { r: (typeof rs)[number]; c: ReturnType<typeof catalogFor> }[]>();
   for (const r of rs) { const c = catalogFor(r.test_code, p.sex); groups.set(c.department, [...(groups.get(c.department) ?? []), { r, c }]); }
   const performers = [...new Set(rs.map((r) => r.performed_by).filter(Boolean))] as string[];
   return (
     <article className="paper" aria-label={`Result report for ${p.full_name}`}>
-      {!final && <div className="watermark" aria-hidden="true">DRAFT</div>}
+      {demo ? <DemoWatermark /> : !final && <div className="watermark" aria-hidden="true">DRAFT</div>}
       <img className="band" src="/brand/band-top.png" alt="" />
       <div className="lh-top">
         <img src="/brand/logo.png" alt="MitoChron AI: Intelligence. Health. Impact." />
-        <div className="lh-contact"><b>{L.name}</b><span>{L.address}</span><span>Tel {L.phone} · mitochron-ai.tech</span></div>
+        <div className="lh-contact"><b>{L.name}</b><span>{L.address}</span><span>Tel {L.phone}{demo ? "" : ` · ${LAB_WEBSITE}`}</span></div>
       </div>
       <div className="doc">
-        <h2>LABORATORY RESULT REPORT</h2>
+        <h2>{demo ? "SPECIMEN · DEMO RESULT REPORT" : "LABORATORY RESULT REPORT"}</h2>
         <div className="pblock">
-          <div><span>PATIENT NAME</span><b>{p.full_name}</b></div>
+          <div><span>PATIENT NAME</span><b>{demo ? "DEMO · " : ""}{p.full_name}</b></div>
           <div><span>AGE / SEX</span><b>{ageAt(p.date_of_birth, rs[0].collected_at)} years / {p.sex === "F" ? "Female" : "Male"}</b></div>
           <div><span>LAB ID</span><b>{p.lab_patient_id}</b></div>
           <div><span>PHONE</span><b>{p.phone}</b></div>
@@ -65,15 +72,15 @@ export default function ResultReport({ order: o, report }: { order: Order; repor
         })}
         <div className="sigs">
           <div className="sig"><span className="k">PERFORMED BY</span>
-            {performers.map((id) => SIG[id] ? <img key={id} src={SIG[id]} alt={`Signature of ${staff[id].display_name}`} /> : <div key={id} className="pending" style={{ color: "var(--ink-2)", fontWeight: 400 }}>[signature on file]</div>)}
-            <b>{performers.map((id) => staff[id].display_name).join(", ")}</b><span>Medical Laboratory Scientist</span></div>
+            {performers.map((id) => SIG[id] ? <img key={id} src={SIG[id]} alt={`Signature of ${staff[id].display_name}`} /> : <div key={id} className="pending" style={{ color: "var(--ink-2)", fontWeight: 400 }}>{noSig}</div>)}
+            <b>{performers.map((id) => staff[id].display_name).join(", ")}</b><span>{[...new Set(performers.map((id) => title(staff[id].role)))].join(", ")}</span></div>
           <div className="sig"><span className="k">VERIFIED &amp; AUTHORISED BY</span>
-            {final && report.approved_by && SIG[report.approved_by] ? <img src={SIG[report.approved_by]} alt={`Signature of ${staff[report.approved_by].display_name}`} /> : <div className="pending">Pending verification</div>}
-            <b>{final && report.approved_by ? staff[report.approved_by].display_name : "Chief Scientist"}</b><span>Laboratory Director{final ? ` · ${dt(report.approved_at)}` : ""}</span></div>
+            {final && report.approved_by && SIG[report.approved_by] ? <img src={SIG[report.approved_by]} alt={`Signature of ${staff[report.approved_by].display_name}`} /> : <div className="pending">{final && demo ? noSig : "Pending verification"}</div>}
+            <b>{final && report.approved_by ? staff[report.approved_by].display_name : "Chief Scientist"}</b><span>{final && report.approved_by && staff[report.approved_by]?.role === "admin" ? "Laboratory Administrator" : demo ? "Demo approver" : "Laboratory Director"}{final ? ` · ${dt(report.approved_at)}` : ""}</span></div>
         </div>
         <div className="endrep">— END OF REPORT —</div>
       </div>
-      <div className="lh-foot"><img src="/brand/band-bottom.png" alt="" /><div><b>SMARTER INTELLIGENCE · BETTER HEALTH · LASTING IMPACT</b><span>mitochron-ai.tech</span></div></div>
+      <div className="lh-foot"><img src="/brand/band-bottom.png" alt="" />{demo ? <div><b>{DEMO_FOOTER}</b></div> : <div><b>SMARTER INTELLIGENCE · BETTER HEALTH · LASTING IMPACT</b><span>{LAB_WEBSITE}</span></div>}</div>
     </article>
   );
 }
