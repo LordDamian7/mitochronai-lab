@@ -28,6 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <h1>Laboratory workflow with Gaya</h1>
           <p>Scientists enter and check results. Gaya checks each one against the lab&apos;s rules and drafts the report. A named chief scientist previews and approves every report before release.</p>
         </div>
+        <p><Link href="/chat" style={{ color: "inherit", fontWeight: 600 }}>Customers: chat with Gaya or book a test →</Link></p>
         <p style={{ fontSize: 12.5 }}>{L.name} · {L.address}</p>
       </section>
       <main className="login-form">

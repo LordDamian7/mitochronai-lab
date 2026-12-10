@@ -141,6 +141,47 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   qty INTEGER NOT NULL CHECK (qty > 0), unit TEXT NOT NULL, unit_cost_ngn INTEGER NOT NULL CHECK (unit_cost_ngn >= 0),
   PRIMARY KEY (purchase_id, line)
 );
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL CHECK (channel IN ('staff_chat','web_chat','phone')),
+  public_key TEXT UNIQUE, staff_id TEXT REFERENCES staff(id),
+  started_at TEXT NOT NULL, last_at TEXT NOT NULL, ended_at TEXT, duration_s INTEGER,
+  customer_name TEXT, customer_phone TEXT, topic TEXT,
+  outcome TEXT NOT NULL DEFAULT 'open' CHECK (outcome IN ('open','answered','handed_off','request_drafted','abandoned')),
+  consent INTEGER NOT NULL DEFAULT 0, source_ref TEXT UNIQUE, state TEXT
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id),
+  at TEXT NOT NULL, speaker TEXT NOT NULL CHECK (speaker IN ('customer','gaya','staff')), text TEXT NOT NULL, sources TEXT
+);
+CREATE TABLE IF NOT EXISTS draft_requests (
+  id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id), created_at TEXT NOT NULL,
+  full_name TEXT NOT NULL, sex TEXT NOT NULL, date_of_birth TEXT NOT NULL, phone TEXT NOT NULL, email TEXT NOT NULL DEFAULT '',
+  panels TEXT NOT NULL, preferred_day TEXT, notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'to_verify' CHECK (status IN ('to_verify','accepted','rejected')),
+  decided_by TEXT REFERENCES staff(id), decided_at TEXT, decision_note TEXT, order_id TEXT REFERENCES orders(id)
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY, provider TEXT NOT NULL, reference TEXT NOT NULL, amount_ngn INTEGER NOT NULL, status TEXT NOT NULL,
+  paid_at TEXT, customer_email TEXT, channel TEXT, order_id TEXT REFERENCES orders(id), match_note TEXT, synced_at TEXT NOT NULL
+);
+-- Gaya's model by API key ("byo"). The key is encrypted with MCL_SECRET_KEY; only its last 4 characters are shown.
+CREATE TABLE IF NOT EXISTS model_api (
+  id INTEGER PRIMARY KEY CHECK (id = 1), provider TEXT NOT NULL, base_url TEXT NOT NULL, model TEXT NOT NULL,
+  key_name TEXT NOT NULL, key_enc TEXT, key_hint TEXT, updated_by TEXT, updated_at TEXT, last_test_at TEXT, last_test_ok INTEGER
+);
+-- The lab's documents for Gaya (SOPs, policies, instructions, skills). Replaced versions stay, archived (active = 0).
+CREATE TABLE IF NOT EXISTS lab_documents (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('sop','policy','instruction','skill','other')),
+  audience TEXT NOT NULL DEFAULT 'staff' CHECK (audience IN ('staff','everyone')),
+  filename TEXT, body TEXT NOT NULL, chars INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1, replaces TEXT REFERENCES lab_documents(id),
+  uploaded_by TEXT NOT NULL, uploaded_at TEXT NOT NULL, archived_by TEXT, archived_at TEXT
+);
+-- Passages of each document, searched when Gaya answers.
+CREATE TABLE IF NOT EXISTS lab_doc_chunks (
+  doc_id TEXT NOT NULL REFERENCES lab_documents(id), n INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (doc_id, n)
+);
 `;
 
 function parseCsv(text: string): Record<string, string>[] {
@@ -247,6 +288,8 @@ export function db(): DatabaseSync {
  * the catalogue is reference data and is refreshed from lib/catalogue.ts; prices and stock are only ever added, never overwritten.
  */
 function migrate(d: DatabaseSync) {
+  // The A2A channel was removed (owner's decision, 2026-12-10): drop its tables from any copy that had them.
+  d.exec("DROP TABLE IF EXISTS a2a_messages; DROP TABLE IF EXISTS a2a_peers; DROP TABLE IF EXISTS a2a_settings;");
   const staffCols = new Set((d.prepare("PRAGMA table_info(staff)").all() as { name: string }[]).map((c) => c.name));
   if (!staffCols.has("must_change_password")) d.exec("ALTER TABLE staff ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
   widenStaffRoles(d);

@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export default function NavLink({ href, children, badge, attn }: { href: string; children: React.ReactNode; badge?: number; attn?: boolean }) {
+export default function NavLink({ href, children, badge, attn, exact }: { href: string; children: React.ReactNode; badge?: number; attn?: boolean; exact?: boolean }) {
   const path = usePathname();
-  const active = path === href || (href !== "/" && path.startsWith(href + "/")) || (href === "/worklist" && path.startsWith("/orders"));
+  const active = path === href || (!exact && href !== "/" && path.startsWith(href + "/")) || (exact === true && href === "/frontdesk" && path.startsWith("/frontdesk/c/")) || (href === "/worklist" && path.startsWith("/orders"));
   return (
     <Link href={href} className="navlink" aria-current={active ? "page" : undefined}>
       <span>{children}</span>

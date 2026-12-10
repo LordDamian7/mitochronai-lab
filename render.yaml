@@ -7,6 +7,7 @@ services:
     plan: free
     region: frankfurt
     rootDir: web
+    # NODE_ENV is not set here: npm would then skip the build tools. "next start" sets production itself.
     buildCommand: npm ci && npx next build
     startCommand: node node_modules/next/dist/bin/next start -H 0.0.0.0 -p $PORT
     healthCheckPath: /login
@@ -14,8 +15,6 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
-      - key: NODE_ENV
-        value: production
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"
       - key: MCL_DEMO
@@ -24,7 +23,7 @@ services:
         value: "6"
       - key: MCL_DEMO_HOST
         value: Render (Render Services, Inc.), Frankfurt, Germany
-      # Until the visitor-address header is confirmed on Render, log which headers arrive (masked), then set
-      # MCL_IP_HEADER (or MCL_TRUST_PROXY=1) and turn this off.
-      - key: MCL_LOG_IP_HEADERS
-        value: "1"
+      # The visitor's address. Checked on Render 2026-12-10: Cloudflare in front of Render overwrites
+      # cf-connecting-ip and refuses requests that try to set it; the last X-Forwarded-For entry is Render's own.
+      - key: MCL_IP_HEADER
+        value: cf-connecting-ip
