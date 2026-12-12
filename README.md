@@ -6,7 +6,7 @@
 
 Gaya takes the administrative load off scientists: it checks every result against the lab's rules, drafts reports on the lab's letterhead and holds anything doubtful for a person. Gaya adds no clinical interpretation of its own: it applies the cut-offs and formulas the lab has approved, and a named chief scientist approves every report before release. Every action is logged.
 
-> **Status: v0.7.0, working prototype.** Runs on a Windows lab PC and serves the lab's network. All data in this repository is synthetic. Not yet used in a live laboratory.
+> **Status: v0.7.1, working prototype.** Runs on a Windows lab PC and serves the lab's network. All data in this repository is synthetic. Not yet used in a live laboratory.
 
 ![Chief scientist's dashboard](docs/screenshots/dashboard.png)
 
