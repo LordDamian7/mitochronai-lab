@@ -9,6 +9,8 @@ import { NOT_LISTED } from "@/lib/models";
 import { audit, db } from "@/lib/db";
 import { publish } from "@/lib/events";
 import { lab } from "@/lib/lab";
+import { emailReady, emailSettings } from "@/lib/email";
+import { dateTime } from "@/lib/format";
 import { isManager, ROLE_LABEL, type Role } from "@/lib/staff";
 
 export const metadata = { title: "Settings" };
@@ -39,6 +41,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const me = await requireUser();
   const { saved, error } = await searchParams;
   const L = lab(), canEdit = isManager(me);
+  const em = { ready: emailReady(), s: emailSettings(), last: (db().prepare("SELECT MAX(at) at FROM email_messages WHERE direction = 'in'").get() as { at: string | null }).at };
   const staff = db().prepare("SELECT id, display_name, role, username, active FROM staff ORDER BY role DESC, display_name").all() as { id: string; display_name: string; role: string; username: string | null; active: number }[];
   const roster = db().prepare("SELECT staff_id, weekday FROM duty_roster").all() as { staff_id: string; weekday: number }[];
   return (
@@ -90,6 +93,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="panel-body">
               <ApiKeyForm api={isDemo() ? null : apiConfig()} providers={PROVIDERS} disabled={isDemo()} secretsReady={canStoreSecrets()} />
               {isDemo() && <p className="sub">{DEMO_DISABLED}</p>}
+            </div>
+          </section>
+          <section className="panel" aria-labelledby="h-email" style={{ marginTop: 18 }}>
+            <div className="panel-head"><div><h2 id="h-email">Gaya by email</h2><p>Customers email the lab; Gaya drafts each reply and staff send it</p></div></div>
+            <div className="panel-body">
+              <dl className="facts">
+                <dt>Status</dt><dd>{em.ready.ok ? "On" : em.ready.reason}</dd>
+                <dt>Front-desk address</dt><dd className="mono">{em.s.from || "Not set"}</dd>
+                <dt>Most replies a day</dt><dd>{em.s.dailyCap}</dd>
+                <dt>Last email received</dt><dd>{em.last ? dateTime(em.last) : "None yet"}</dd>
+              </dl>
+              <p className="sub">These are server settings (GAYA_EMAIL_ENABLED, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, MCL_EMAIL_FROM). The lab&apos;s administrator sets them where the server runs; they can&apos;t be changed here.</p>
             </div>
           </section>
         </div>
