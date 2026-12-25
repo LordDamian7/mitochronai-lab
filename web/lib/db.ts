@@ -25,6 +25,15 @@ const APPROVER_TRIGGER = `CREATE TRIGGER IF NOT EXISTS results_need_approver BEF
   AND NOT EXISTS (SELECT 1 FROM staff s WHERE s.id = NEW.approved_by AND s.role IN ('chief_scientist','admin') AND s.active = 1)
   BEGIN SELECT RAISE(ABORT, 'approval needs an active chief scientist or administrator'); END;`;
 
+/** The conversations table's columns. Version 0.8 added the 'email' channel and customer_email. */
+const CONVERSATIONS_COLS = `
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL CHECK (channel IN ('staff_chat','web_chat','phone','email')),
+  public_key TEXT UNIQUE, staff_id TEXT REFERENCES staff(id),
+  started_at TEXT NOT NULL, last_at TEXT NOT NULL, ended_at TEXT, duration_s INTEGER,
+  customer_name TEXT, customer_phone TEXT, customer_email TEXT, topic TEXT,
+  outcome TEXT NOT NULL DEFAULT 'open' CHECK (outcome IN ('open','answered','handed_off','request_drafted','abandoned')),
+  consent INTEGER NOT NULL DEFAULT 0, source_ref TEXT UNIQUE, state TEXT`;
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -141,14 +150,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   qty INTEGER NOT NULL CHECK (qty > 0), unit TEXT NOT NULL, unit_cost_ngn INTEGER NOT NULL CHECK (unit_cost_ngn >= 0),
   PRIMARY KEY (purchase_id, line)
 );
-CREATE TABLE IF NOT EXISTS conversations (
-  id TEXT PRIMARY KEY, channel TEXT NOT NULL CHECK (channel IN ('staff_chat','web_chat','phone')),
-  public_key TEXT UNIQUE, staff_id TEXT REFERENCES staff(id),
-  started_at TEXT NOT NULL, last_at TEXT NOT NULL, ended_at TEXT, duration_s INTEGER,
-  customer_name TEXT, customer_phone TEXT, topic TEXT,
-  outcome TEXT NOT NULL DEFAULT 'open' CHECK (outcome IN ('open','answered','handed_off','request_drafted','abandoned')),
-  consent INTEGER NOT NULL DEFAULT 0, source_ref TEXT UNIQUE, state TEXT
-);
+CREATE TABLE IF NOT EXISTS conversations (${CONVERSATIONS_COLS});
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id),
   at TEXT NOT NULL, speaker TEXT NOT NULL CHECK (speaker IN ('customer','gaya','staff')), text TEXT NOT NULL, sources TEXT
@@ -164,6 +166,17 @@ CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY, provider TEXT NOT NULL, reference TEXT NOT NULL, amount_ngn INTEGER NOT NULL, status TEXT NOT NULL,
   paid_at TEXT, customer_email TEXT, channel TEXT, order_id TEXT REFERENCES orders(id), match_note TEXT, synced_at TEXT NOT NULL
 );
+-- Gaya by email. One row per email in or out. An outgoing row starts as Gaya's draft and is sent only by a member of staff.
+CREATE TABLE IF NOT EXISTS email_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT REFERENCES conversations(id),
+  direction TEXT NOT NULL CHECK (direction IN ('in','out')), provider_id TEXT UNIQUE, message_id TEXT, in_reply_to TEXT,
+  from_addr TEXT NOT NULL, to_addr TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+  attachments TEXT, sender_check TEXT, at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('received','ignored','drafted','sent','failed','discarded')),
+  reason TEXT, decided_by TEXT REFERENCES staff(id), decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS email_messages_conv ON email_messages (conversation_id);
+CREATE INDEX IF NOT EXISTS email_messages_from ON email_messages (from_addr, at);
 -- Gaya's model by API key ("byo"). The key is encrypted with MCL_SECRET_KEY; only its last 4 characters are shown.
 CREATE TABLE IF NOT EXISTS model_api (
   id INTEGER PRIMARY KEY CHECK (id = 1), provider TEXT NOT NULL, base_url TEXT NOT NULL, model TEXT NOT NULL,
@@ -293,6 +306,7 @@ function migrate(d: DatabaseSync) {
   const staffCols = new Set((d.prepare("PRAGMA table_info(staff)").all() as { name: string }[]).map((c) => c.name));
   if (!staffCols.has("must_change_password")) d.exec("ALTER TABLE staff ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
   widenStaffRoles(d);
+  addEmailChannel(d);
   const labCols = new Set((d.prepare("PRAGMA table_info(labs)").all() as { name: string }[]).map((c) => c.name));
   // The language model Gaya drafts with in local mode (an Ollama tag from lib/models.ts), or none yet.
   if (!labCols.has("local_model")) d.exec("ALTER TABLE labs ADD COLUMN local_model TEXT");
@@ -351,6 +365,33 @@ function widenStaffRoles(d: DatabaseSync) {
       if (after !== before) throw new Error(`Staff upgrade copied ${after} of ${before} accounts`);
     }
     d.exec(APPROVER_TRIGGER);
+    d.exec("COMMIT");
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  } finally {
+    d.exec("PRAGMA foreign_keys = ON");
+  }
+}
+
+/**
+ * Version 0.8 adds the 'email' channel. SQLite can't change a CHECK constraint, so an older conversations table is
+ * rebuilt once with the same rows (messages and drafted requests keep pointing at the same ids).
+ */
+function addEmailChannel(d: DatabaseSync) {
+  const sql = (d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'conversations'").get() as { sql: string }).sql;
+  if (sql.includes("'email'")) return;
+  const old = (d.prepare("PRAGMA table_info(conversations)").all() as { name: string }[]).map((c) => c.name).join(",");
+  d.exec("PRAGMA foreign_keys = OFF");
+  d.exec("BEGIN");
+  try {
+    const before = (d.prepare("SELECT COUNT(*) n FROM conversations").get() as { n: number }).n;
+    d.exec(`CREATE TABLE conversations_v8 (${CONVERSATIONS_COLS});
+      INSERT INTO conversations_v8 (${old}) SELECT ${old} FROM conversations;
+      DROP TABLE conversations;
+      ALTER TABLE conversations_v8 RENAME TO conversations;`);
+    const after = (d.prepare("SELECT COUNT(*) n FROM conversations").get() as { n: number }).n;
+    if (after !== before) throw new Error(`Conversation upgrade copied ${after} of ${before} rows`);
     d.exec("COMMIT");
   } catch (e) {
     d.exec("ROLLBACK");
