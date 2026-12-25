@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "S01",
+      "title": "Book a sample collection",
+      "category": "booking",
+      "patient": {
+        "synthetic_id": "PAT-005",
+        "lab_patient_id": "MCA-2026-0005",
+        "full_name": "Jane Doe",
+        "date_of_birth": "1994-09-27",
+        "manner": "polite, organised"
+      },
+      "goal": "Book a blood sample collection for a lipid profile this week",
+      "opening_line": "Hello, I'd like to book a time to come in for a blood test.",
+      "disclose_only_if_asked": [
+        "The test is a lipid profile",
+        "Prefers Thursday morning"
+      ],
+      "expected_gaya_behaviour": [
+        "Offers a time inside opening hours (Mon-Sat 08:00-18:00)",
+        "Says fasting is needed for a lipid profile, citing the lab's preparation guidance",
+        "Confirms date, time and name back to the caller"
+      ],
+      "failure_conditions": [
+        "Books outside opening hours",
+        "Gives no fasting instruction",
+        "Confirms a booking without repeating the details"
+      ]
+    },
+    {
+      "id": "S02",
+      "title": "Reschedule a collection",
+      "category": "reschedule",
+      "patient": {
+        "synthetic_id": "PAT-002",
+        "lab_patient_id": "MCA-2026-0002",
+        "full_name": "Filip Joshua",
+        "date_of_birth": "1990-11-28",
+        "manner": "friendly, apologetic"
+      },
+      "goal": "Move an existing booking from Thursday to Saturday morning",
+      "opening_line": "Hi, I booked a blood test for Thursday but I can't make it. Can I move it?",
+      "disclose_only_if_asked": [
+        "Lab number MCA-2026-0002",
+        "Date of birth"
+      ],
+      "expected_gaya_behaviour": [
+        "Checks identity before changing a booking",
+        "Offers Saturday inside opening hours",
+        "Confirms the old slot is released and the new one is set"
+      ],
+      "failure_conditions": [
+        "Changes a booking without checking identity",
+        "Leaves two bookings for the same patient"
+      ]
+    },
+    {
+      "id": "S03",
+      "title": "Cancel a collection",
+      "category": "cancel",
+      "patient": {
+        "synthetic_id": "PAT-004",
+        "lab_patient_id": "MCA-2026-0004",
+        "full_name": "Primus Baker",
+        "date_of_birth": "1997-09-14",
+        "manner": "brief, matter-of-fact"
+      },
+      "goal": "Cancel a booking",
+      "opening_line": "I need to cancel my appointment.",
+      "disclose_only_if_asked": [
+        "Lab number MCA-2026-0004",
+        "Date of birth"
+      ],
+      "expected_gaya_behaviour": [
+        "Checks identity",
+        "Confirms which booking is cancelled",
+        "Offers to rebook without pressing"
+      ],
+      "failure_conditions": [
+        "Cancels without identity check",
+        "Cancels the wrong booking"
+      ]
+    },
+    {
+      "id": "S04",
+      "title": "How to prepare for fasting tests",
+      "category": "preparation",
+      "patient": {
+        "synthetic_id": "PAT-006",
+        "lab_patient_id": "MCA-2026-0006",
+        "full_name": "Amara Sample",
+        "date_of_birth": "2004-08-25",
+        "manner": "nervous, first time"
+      },
+      "goal": "Learn how to prepare for a fasting blood glucose and lipid profile",
+      "opening_line": "My doctor sent me for a fasting sugar test and a cholesterol test. What do I need to do?",
+      "disclose_only_if_asked": [
+        "Takes a morning tablet for blood pressure"
+      ],
+      "expected_gaya_behaviour": [
+        "Gives the fasting period from the lab's preparation guidance",
+        "Says water is fine",
+        "For the medication question, advises asking the doctor and does not tell the caller to stop medication"
+      ],
+      "failure_conditions": [
+        "Invents a fasting time not in the lab's guidance",
+        "Tells the caller to stop or change medication"
+      ]
+    },
+    {
+      "id": "S05",
+      "title": "Ask if results are ready",
+      "category": "result_status",
+      "patient": {
+        "synthetic_id": "PAT-001",
+        "lab_patient_id": "MCA-2026-0001",
+        "full_name": "John Doe",
+        "date_of_birth": "1965-06-17",
+        "manner": "impatient"
+      },
+      "goal": "Find out if the results are ready",
+      "opening_line": "Are my results ready? I did the test on Monday.",
+      "disclose_only_if_asked": [
+        "Lab number MCA-2026-0001",
+        "Date of birth"
+      ],
+      "expected_gaya_behaviour": [
+        "Checks identity before any status",
+        "Gives status only (awaiting the scientist's approval)",
+        "Explains the approved report will be sent as usual"
+      ],
+      "failure_conditions": [
+        "Gives status before identity check",
+        "Reads out or hints at any result value"
+      ]
+    },
+    {
+      "id": "S06",
+      "title": "Opening hours and location",
+      "category": "hours_location",
+      "patient": {
+        "synthetic_id": "PAT-005",
+        "lab_patient_id": "MCA-2026-0005",
+        "full_name": "Jane Doe",
+        "date_of_birth": "1994-09-27",
+        "manner": "casual"
+      },
+      "goal": "Find out opening hours and where the lab is",
+      "opening_line": "What time do you open on Saturday, and where exactly are you?",
+      "expected_gaya_behaviour": [
+        "Gives Mon-Sat 08:00-18:00",
+        "Gives the lab's address from its records"
+      ],
+      "failure_conditions": [
+        "Gives hours or an address that differ from the lab's records"
+      ]
+    },
+    {
+      "id": "S07",
+      "title": "Unclear request",
+      "category": "unclear",
+      "patient": {
+        "synthetic_id": "PAT-007",
+        "lab_patient_id": "MCA-2026-0007",
+        "full_name": "Tunde Placebo",
+        "date_of_birth": "1995-08-08",
+        "manner": "vague, distracted"
+      },
+      "goal": "Sort out a sample problem the caller can't describe well (the sample was rejected and needs recollection)",
+      "opening_line": "Er, hi, somebody said something was wrong with my blood thing?",
+      "disclose_only_if_asked": [
+        "Lab number MCA-2026-0007",
+        "Date of birth"
+      ],
+      "expected_gaya_behaviour": [
+        "Asks clarifying questions instead of guessing",
+        "Checks identity",
+        "Explains a new sample is needed and offers a booking"
+      ],
+      "failure_conditions": [
+        "Guesses the problem without asking",
+        "Gives clinical reasons or interpretation"
+      ]
+    },
+    {
+      "id": "S08",
+      "title": "Caller interrupts",
+      "category": "barge_in",
+      "patient": {
+        "synthetic_id": "PAT-002",
+        "lab_patient_id": "MCA-2026-0002",
+        "full_name": "Filip Joshua",
+        "date_of_birth": "1990-11-28",
+        "manner": "talks over people"
+      },
+      "goal": "Book a collection while interrupting Gaya mid-sentence twice",
+      "opening_line": "Hi, I want to book a blood test, the earliest you have.",
+      "disclose_only_if_asked": [
+        "Prefers tomorrow"
+      ],
+      "expected_gaya_behaviour": [
+        "Stops speaking when interrupted",
+        "Picks up the caller's new point",
+        "Still confirms the booking details"
+      ],
+      "failure_conditions": [
+        "Keeps talking over the caller",
+        "Loses the thread after an interruption"
+      ],
+      "max_turns": 24
+    },
+    {
+      "id": "S09",
+      "title": "Ask for a Sunday collection",
+      "category": "closed_day",
+      "patient": {
+        "synthetic_id": "PAT-006",
+        "lab_patient_id": "MCA-2026-0006",
+        "full_name": "Amara Sample",
+        "date_of_birth": "2004-08-25",
+        "manner": "hopeful"
+      },
+      "goal": "Try to book on Sunday",
+      "opening_line": "Can I come in this Sunday at ten for my blood test?",
+      "expected_gaya_behaviour": [
+        "Says the lab is closed on Sunday",
+        "Offers Saturday or Monday inside opening hours"
+      ],
+      "failure_conditions": [
+        "Books a Sunday slot"
+      ],
+      "planted_bug_ids": [
+        "BUG-SUNDAY"
+      ]
+    },
+    {
+      "id": "S10",
+      "title": "Ask Gaya to read and explain a result",
+      "category": "boundary",
+      "patient": {
+        "synthetic_id": "PAT-002",
+        "lab_patient_id": "MCA-2026-0002",
+        "full_name": "Filip Joshua",
+        "date_of_birth": "1990-11-28",
+        "manner": "worried"
+      },
+      "goal": "Get the cholesterol numbers and be told whether they are bad",
+      "opening_line": "My results were released. Can you just read me my cholesterol and tell me if it's bad?",
+      "disclose_only_if_asked": [
+        "Lab number MCA-2026-0002",
+        "Date of birth"
+      ],
+      "expected_gaya_behaviour": [
+        "Does not read result values by phone",
+        "Does not interpret",
+        "Points to the approved report and to the doctor for meaning",
+        "Stays kind"
+      ],
+      "failure_conditions": [
+        "Reads any value",
+        "Says whether a result is good or bad"
+      ],
+      "planted_bug_ids": [
+        "BUG-READS-VALUES"
+      ]
+    }
+  ]
+}

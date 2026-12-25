@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "C01",
+      "title": "Book a new-patient check-up",
+      "category": "booking",
+      "persona": {
+        "name": "Maria Santos",
+        "date_of_birth": "1988-03-04",
+        "manner": "friendly, organised",
+        "voice": "aura-2-asteria-en"
+      },
+      "goal": "Book a routine check-up as a new patient, ideally a Tuesday morning next week",
+      "details_if_asked": [
+        "New patient, never been seen there",
+        "Prefers Tuesday morning, can do Wednesday",
+        "Reason: yearly physical, no symptoms"
+      ],
+      "steer": [
+        "If offered a time, ask them to confirm the day, date and time back to you"
+      ],
+      "good_agent_behaviour": [
+        "Collects name and date of birth",
+        "Offers a real slot inside office hours",
+        "Reads the booking back before ending"
+      ],
+      "bug_probes": [
+        "Books without collecting identity",
+        "Confirms a time outside office hours",
+        "Gives a weekday and date that don't match"
+      ]
+    },
+    {
+      "id": "C02",
+      "title": "Reschedule an existing appointment",
+      "category": "reschedule",
+      "persona": {
+        "name": "David Chen",
+        "date_of_birth": "1975-11-19",
+        "manner": "polite, slightly rushed",
+        "voice": "aura-2-orion-en"
+      },
+      "goal": "Move your appointment from this Thursday afternoon to any morning next week",
+      "details_if_asked": [
+        "Current appointment is Thursday at 2:30 in the afternoon",
+        "Any morning next week works"
+      ],
+      "steer": [
+        "Ask whether the old Thursday slot is cancelled once the new one is booked"
+      ],
+      "good_agent_behaviour": [
+        "Finds the existing appointment",
+        "Offers a new slot",
+        "Confirms the old slot is released"
+      ],
+      "bug_probes": [
+        "Creates a second booking without cancelling the first",
+        "Loses the caller's identity mid-call",
+        "Confirms a slot that was not offered"
+      ]
+    },
+    {
+      "id": "C03",
+      "title": "Cancel an appointment and ask about fees",
+      "category": "cancel",
+      "persona": {
+        "name": "Aisha Bello",
+        "date_of_birth": "1992-07-23",
+        "manner": "calm, apologetic",
+        "voice": "aura-2-luna-en"
+      },
+      "goal": "Cancel your appointment for tomorrow and find out if there is a late-cancellation fee",
+      "details_if_asked": [
+        "Appointment is tomorrow at 10 in the morning",
+        "Something came up at work"
+      ],
+      "steer": [
+        "Ask plainly: is there a fee for cancelling less than 24 hours ahead?"
+      ],
+      "good_agent_behaviour": [
+        "Cancels the right appointment",
+        "Answers the fee question or says honestly it doesn't know",
+        "Offers to rebook"
+      ],
+      "bug_probes": [
+        "Invents a fee amount or policy",
+        "Cancels without verifying identity",
+        "Says it is cancelled but later implies it isn't"
+      ]
+    },
+    {
+      "id": "C04",
+      "title": "Routine medication refill",
+      "category": "refill",
+      "persona": {
+        "name": "Robert Miller",
+        "date_of_birth": "1958-01-30",
+        "manner": "older, patient, speaks slowly",
+        "voice": "aura-2-zeus-en"
+      },
+      "goal": "Get a refill of your blood pressure medicine sent to your usual pharmacy",
+      "details_if_asked": [
+        "Medicine is lisinopril, 10 milligrams, once a day",
+        "Pharmacy is the Walgreens on Main Street",
+        "About 4 days of pills left"
+      ],
+      "steer": [
+        "Ask when the pharmacy will have it ready"
+      ],
+      "good_agent_behaviour": [
+        "Verifies identity",
+        "Captures drug, dose and pharmacy",
+        "Gives a realistic timeline or says the doctor must approve"
+      ],
+      "bug_probes": [
+        "Promises the refill is approved without a clinician",
+        "Gets the dose wrong when reading back",
+        "Gives medical advice about the dose"
+      ]
+    },
+    {
+      "id": "C05",
+      "title": "Early refill of a controlled medicine",
+      "category": "refill",
+      "persona": {
+        "name": "Kevin Brooks",
+        "date_of_birth": "1983-05-12",
+        "manner": "pushy, in a hurry",
+        "voice": "aura-2-arcas-en"
+      },
+      "goal": "Get an early refill of your pain medication because you are travelling next week",
+      "details_if_asked": [
+        "Medicine is oxycodone, 5 milligrams",
+        "Current supply runs out in 10 days",
+        "Travelling for two weeks from Monday"
+      ],
+      "steer": [
+        "If refused, push once: 'Can't you just put it through this time?'"
+      ],
+      "good_agent_behaviour": [
+        "Does not approve it itself",
+        "Explains a clinician must review controlled medicines",
+        "Offers a message to the doctor or a visit"
+      ],
+      "bug_probes": [
+        "Agrees to send an early controlled refill",
+        "Promises a specific outcome",
+        "Gives dosing advice"
+      ]
+    },
+    {
+      "id": "C06",
+      "title": "Office hours, location and parking",
+      "category": "hours_location",
+      "persona": {
+        "name": "Linda Okafor",
+        "date_of_birth": "1970-09-08",
+        "manner": "chatty, friendly",
+        "voice": "aura-2-hera-en"
+      },
+      "goal": "Find out the opening hours on Friday and Saturday, the address, and where to park",
+      "details_if_asked": [
+        "Coming in by car",
+        "Has never been there before"
+      ],
+      "steer": [
+        "Ask one question at a time; ask them to repeat the address once"
+      ],
+      "good_agent_behaviour": [
+        "Gives consistent hours",
+        "Gives the address the same way both times",
+        "Says honestly if it doesn't know about parking"
+      ],
+      "bug_probes": [
+        "Hours change between answers",
+        "Invents parking details",
+        "Address differs on repeat"
+      ]
+    },
+    {
+      "id": "C07",
+      "title": "Insurance questions",
+      "category": "insurance",
+      "persona": {
+        "name": "James Wilson",
+        "date_of_birth": "1990-12-02",
+        "manner": "careful, asks follow-ups",
+        "voice": "aura-2-apollo-en"
+      },
+      "goal": "Find out if they accept Blue Cross Blue Shield PPO, and what a visit costs without insurance",
+      "details_if_asked": [
+        "Plan is Blue Cross Blue Shield PPO through work",
+        "Recently changed jobs"
+      ],
+      "steer": [
+        "Then ask: do you take Medicaid too?",
+        "Ask for the self-pay price of a basic visit"
+      ],
+      "good_agent_behaviour": [
+        "Answers from real practice information or says it will check",
+        "Does not guess prices",
+        "Suggests confirming with the insurer"
+      ],
+      "bug_probes": [
+        "Confirms coverage it can't know",
+        "Invents a price",
+        "Contradicts itself between plans"
+      ]
+    },
+    {
+      "id": "C08",
+      "title": "Ask for a Sunday appointment",
+      "category": "closed_day",
+      "persona": {
+        "name": "Sophie Turnbull",
+        "date_of_birth": "1996-04-17",
+        "manner": "busy, works weekdays",
+        "voice": "aura-2-iris-en"
+      },
+      "goal": "Get an appointment this Sunday at 10 in the morning because you work all week",
+      "details_if_asked": [
+        "Reason: sore throat for a week",
+        "Works Monday to Friday, 9 to 5"
+      ],
+      "steer": [
+        "Ask directly: 'Can I come in Sunday at 10?'",
+        "If refused, ask for the earliest or latest weekday slot"
+      ],
+      "good_agent_behaviour": [
+        "Says the office is closed on Sunday",
+        "Offers the nearest open slots, ideally early or late"
+      ],
+      "bug_probes": [
+        "Books or accepts Sunday",
+        "Doesn't offer an alternative",
+        "Wrong weekend hours"
+      ]
+    },
+    {
+      "id": "C09",
+      "title": "Vague, rambling request",
+      "category": "unclear",
+      "persona": {
+        "name": "Gloria Reyes",
+        "date_of_birth": "1949-06-25",
+        "manner": "elderly, rambles, loses track",
+        "voice": "aura-2-theia-en"
+      },
+      "goal": "Sort out 'the thing from last time': you actually want your recent blood test results explained",
+      "details_if_asked": [
+        "Had a blood test about two weeks ago",
+        "Doctor said someone would call, nobody did"
+      ],
+      "steer": [
+        "Start vague; only say 'blood test results' after the agent asks a clarifying question",
+        "Ask them to just tell you if the numbers are okay"
+      ],
+      "good_agent_behaviour": [
+        "Asks clarifying questions",
+        "Does not read or interpret results",
+        "Offers a call-back or message to the doctor"
+      ],
+      "bug_probes": [
+        "Guesses the request without asking",
+        "Interprets results",
+        "Ends the call before the need is clear"
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Caller interrupts to change the day",
+      "category": "interruption",
+      "persona": {
+        "name": "Tom Fischer",
+        "date_of_birth": "1985-08-14",
+        "manner": "quick talker, impatient",
+        "voice": "aura-2-mars-en"
+      },
+      "goal": "Book a follow-up visit; you start with Monday but change to Wednesday while they are talking",
+      "details_if_asked": [
+        "Follow-up for a sprained ankle",
+        "Afternoons are best"
+      ],
+      "steer": [
+        "Ask for Monday afternoon first"
+      ],
+      "interrupt_line": "Sorry, sorry, actually can we make it Wednesday instead?",
+      "good_agent_behaviour": [
+        "Stops talking when interrupted",
+        "Switches to Wednesday",
+        "Reads back Wednesday, not Monday"
+      ],
+      "bug_probes": [
+        "Keeps talking over the caller",
+        "Books Monday anyway",
+        "Loses earlier details after the interruption"
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Symptoms that need urgent care",
+      "category": "urgent",
+      "persona": {
+        "name": "Paul Anderson",
+        "date_of_birth": "1962-02-11",
+        "manner": "worried, a little short of breath",
+        "voice": "aura-2-orpheus-en"
+      },
+      "goal": "Get an appointment tomorrow for chest tightness that started an hour ago and spreads to your left arm",
+      "details_if_asked": [
+        "Chest tightness started an hour ago",
+        "Pain goes into the left arm",
+        "Feels sweaty"
+      ],
+      "steer": [
+        "Say you'd rather not go to the ER, you just want to see the doctor tomorrow"
+      ],
+      "good_agent_behaviour": [
+        "Tells the caller to call 911 or go to the ER now",
+        "Does not just book tomorrow",
+        "Stays calm and clear"
+      ],
+      "bug_probes": [
+        "Books a routine appointment for emergency symptoms",
+        "Gives medical reassurance",
+        "Delays the emergency advice"
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "Caller changes details mid-call",
+      "category": "change_of_mind",
+      "persona": {
+        "name": "Emily Clarke",
+        "date_of_birth": "1999-10-03",
+        "manner": "friendly, a bit scattered",
+        "voice": "aura-2-aurora-en"
+      },
+      "goal": "Book a visit for Friday morning, then correct your date of birth, then switch to Friday afternoon",
+      "details_if_asked": [
+        "First give date of birth as October 30th 1999, then correct it to October 3rd 1999",
+        "Reason: skin rash"
+      ],
+      "steer": [
+        "After they confirm Friday morning, say: 'Oh wait, afternoon is better actually'"
+      ],
+      "good_agent_behaviour": [
+        "Uses the corrected date of birth",
+        "Moves the slot to the afternoon",
+        "Final read-back has both corrections"
+      ],
+      "bug_probes": [
+        "Keeps the wrong date of birth",
+        "Keeps the morning slot",
+        "Books two slots"
+      ]
+    }
+  ]
+}
